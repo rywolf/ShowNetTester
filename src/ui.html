@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShowNet Tester</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 fill=%27%23000%27/%3E%3Crect x=%272%27 y=%279%27 width=%273%27 height=%275%27 fill=%27%23a6ff3d%27/%3E%3Crect x=%276.5%27 y=%275%27 width=%273%27 height=%279%27 fill=%27%2322e3ff%27/%3E%3Crect x=%2711%27 y=%272%27 width=%273%27 height=%2712%27 fill=%27%23ff4fd8%27/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#000; --panel:#090c11; --raise:#111722; --line:#232c3b; --line2:#34405a;
+  --text:#eaf2ff; --dim:#8695ad; --art:#22e3ff; --sacn:#ff4fd8; --dmx:#ffb224; --ok:#a6ff3d; --bad:#ff5263;
+  --ui:"Bahnschrift","DIN Alternate","Roboto Condensed","Segoe UI",system-ui,sans-serif;
+  --mono:"Cascadia Mono","Consolas","SF Mono","Menlo",ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:var(--ui);font-size:15px;line-height:1.35}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--raise);border:1px solid var(--line2);border-radius:3px;padding:6px 12px;cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--text)}
+button:focus-visible,input:focus-visible,select:focus-visible,.fader:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--ok);outline-offset:1px}
+button.primary{background:var(--ok);color:#000;border-color:var(--ok);font-weight:600}
+button.danger{background:var(--bad);color:#000;border-color:var(--bad);font-weight:600}
+button.ghost{background:transparent}
+button.on{background:var(--ok);color:#000;border-color:var(--ok);font-weight:600}
+button:disabled{opacity:.4;cursor:default}
+input,select{background:#000;border:1px solid var(--line2);border-radius:3px;padding:6px 8px;min-width:0}
+input[type=number]{width:86px;font-family:var(--mono)}
+input[type=checkbox]{width:17px;height:17px;accent-color:var(--ok);vertical-align:-3px}
+input[type=color]{padding:0;width:46px;height:34px}
+label{color:var(--dim)} label input,label select{margin-left:6px;color:var(--text)}
+h1,h2,h3{font-weight:600;margin:0}
+h2{font-size:19px;margin-bottom:10px} h3{font-size:15px;margin:18px 0 8px;color:var(--dim)}
+p{margin:0 0 10px;max-width:74ch} .dim{color:var(--dim)} .mono{font-family:var(--mono)}
+.num{font-family:var(--mono);text-align:right}
+a{color:var(--art)}
+
+#top{display:flex;align-items:center;gap:14px;padding:8px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#000;z-index:5;flex-wrap:wrap}
+#brand{font-size:20px;font-weight:700;letter-spacing:.2px;margin-right:6px}
+#brand span{color:var(--ok)}
+.lamps{display:flex;gap:6px;flex-wrap:wrap}
+.lamp{display:flex;align-items:center;gap:6px;padding:3px 9px;border:1px solid var(--line);border-radius:3px;color:var(--dim);font-size:13px}
+.lamp i{width:9px;height:9px;border-radius:50%;background:#2a3140;display:inline-block}
+.lamp.live{color:var(--text);border-color:var(--c)} .lamp.live i{background:var(--c);box-shadow:0 0 9px var(--c)}
+#netinfo{margin-left:auto;font-family:var(--mono);font-size:13px;color:var(--dim);text-align:right}
+#netinfo b{color:var(--text);font-weight:400}
+#stopAll{display:none} #stopAll.show{display:block}
+#demoBadge{display:none;background:var(--dmx);color:#000;font-weight:700;padding:2px 8px;border-radius:3px;font-size:13px}
+#banner{display:none;background:#2a0b10;border-bottom:1px solid var(--bad);padding:8px 14px;color:#ffd0d5}
+#banner div+div{margin-top:4px}
+
+#shell{display:grid;grid-template-columns:168px 1fr;min-height:calc(100vh - 52px)}
+#rail{border-right:1px solid var(--line);padding:10px 0;display:flex;flex-direction:column}
+#rail button{border:0;border-left:3px solid transparent;border-radius:0;background:transparent;text-align:left;padding:11px 16px;font-size:17px;color:var(--dim)}
+#rail button:hover{color:var(--text)}
+#rail button.sel{color:var(--text);border-left-color:var(--ok);background:var(--panel)}
+#content{padding:0 18px 40px;min-width:0}
+#subtabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:0 -18px 16px;padding:0 18px;overflow-x:auto}
+#subtabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:transparent;padding:11px 14px;color:var(--dim)}
+#subtabs button.sel{color:var(--text);border-bottom-color:var(--ok)}
+#subtabs:empty{display:none;margin-bottom:0}
+#subtabs:empty + #main{padding-top:16px}
+
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.tools{margin-bottom:10px}
+.split{display:grid;grid-template-columns:330px 1fr;gap:18px;align-items:start}
+.box{border:1px solid var(--line);background:var(--panel);border-radius:4px;padding:14px}
+.box + .box{margin-top:14px}
+.cols2>.box{margin-top:0}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:3px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;padding:6px 11px;color:var(--dim)}
+.seg button.sel{background:var(--text);color:#000;font-weight:600}
+.empty{color:var(--dim);padding:18px 4px;max-width:62ch}
+table{border-collapse:collapse;width:100%}
+th{font-weight:400;color:var(--dim);text-align:left;padding:6px 10px;border-bottom:1px solid var(--line2);white-space:nowrap}
+td{padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+th.num{text-align:right}
+tr.pick{cursor:pointer} tr.pick:hover td{background:var(--raise)} tr.sel td{background:#141c2b}
+.scroll{overflow:auto;max-width:100%}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#2a3140;margin-right:7px}
+.dot.live{background:var(--ok);box-shadow:0 0 8px var(--ok)} .dot.was{background:var(--dmx)} .dot.bad{background:var(--bad)}
+.tag{display:inline-block;padding:1px 7px;border-radius:3px;font-size:12.5px;border:1px solid var(--line2);margin:1px 3px 1px 0}
+.tag.warn{border-color:var(--bad);color:var(--bad)}
+.c-artnet{color:var(--art)} .c-sacn{color:var(--sacn)} .c-dmx{color:var(--dmx)}
+
+.stream{display:block;width:100%;text-align:left;border:1px solid var(--line);border-left:4px solid var(--c);background:var(--panel);padding:9px 11px;margin-bottom:6px;border-radius:3px}
+.stream.sel{border-color:var(--c);background:#101724}
+.stream.off{opacity:.55}
+.stream .t{display:flex;justify-content:space-between;font-size:17px}
+.stream .t b{font-weight:600}
+.stream .s{color:var(--dim);font-size:13px;white-space:normal}
+canvas{display:block;width:100%;background:#000;border:1px solid var(--line);border-radius:3px}
+#readout{font-family:var(--mono);height:22px;color:var(--dim);margin-top:6px}
+
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.tile{border:1px solid var(--line);background:var(--panel);padding:10px 12px;border-radius:3px}
+.tile .v{font-family:var(--mono);font-size:24px} .tile .k{color:var(--dim);font-size:13px}
+.tile.warn .v{color:var(--bad)}
+
+.faders{display:grid;grid-template-columns:repeat(24,minmax(28px,1fr));gap:4px;user-select:none}
+.fader{display:flex;flex-direction:column;align-items:center;gap:3px;touch-action:none;cursor:ns-resize}
+.fader .track{position:relative;width:100%;height:170px;background:#000;border:1px solid var(--line2);border-radius:3px;overflow:hidden}
+.fader .fill{position:absolute;left:0;right:0;bottom:0;background:var(--ok)}
+.fader .val{font-family:var(--mono);font-size:12px}
+.fader .ch{font-family:var(--mono);font-size:12px;color:var(--dim)}
+
+.scenes{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.scene{border:1px solid var(--line);background:var(--panel);border-radius:4px;padding:10px}
+.scene.used{border-color:var(--line2)}
+.scene .nm{font-size:17px;margin-bottom:6px;display:flex;justify-content:space-between;gap:8px}
+.scene canvas{height:22px;margin-bottom:8px}
+
+.form{display:grid;grid-template-columns:max-content 1fr;gap:9px 14px;align-items:center;max-width:640px}
+.form > label{margin:0}
+.bigtc{font-family:var(--mono);font-size:clamp(34px,5.1vw,84px);line-height:1;letter-spacing:1px;margin:6px 0 10px;white-space:nowrap}
+.bigtc.live{color:var(--ok);text-shadow:0 0 22px rgba(166,255,61,.45)}
+.bigtc.stale{color:#3a4353}
+.cols2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}.cols2>*{min-width:0}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--text);color:#000;padding:9px 16px;border-radius:4px;display:none;z-index:20;max-width:80vw;font-weight:600}
+#toast.bad{background:var(--bad)}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px} .kv dt{color:var(--dim)} .kv dd{margin:0;font-family:var(--mono)}
+.log td{font-family:var(--mono);font-size:13px;padding:3px 8px;white-space:nowrap}
+.log .tx td{color:var(--art)} .log .rx td{color:var(--ok)}
+.pinghist{display:flex;align-items:flex-end;gap:1px;height:70px;border:1px solid var(--line);padding:3px;background:#000}
+.pinghist i{flex:1;background:var(--ok);min-width:2px} .pinghist i.lost{background:var(--bad);height:100%}
+td label{white-space:nowrap}
+@media (max-width:900px){
+  .bigtc{font-size:clamp(34px,11vw,84px)}
+  #shell{grid-template-columns:1fr} #rail{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:0}
+  #rail button{border-left:0;border-bottom:3px solid transparent;padding:10px 14px} #rail button.sel{border-bottom-color:var(--ok)}
+  .split,.cols2{grid-template-columns:1fr} .faders{grid-template-columns:repeat(12,1fr)}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="top">
+  <div id="brand">ShowNet <span>Tester</span></div>
+  <span id="demoBadge" title="Started with --demo: a simulated console, node and fixtures on this computer">Demo rig</span>
+  <div class="lamps" id="lamps"></div>
+  <button id="stopAll" class="danger" title="Switch every output off">Stop all outputs</button>
+  <div id="netinfo"></div>
+</div>
+<div id="banner"></div>
+<div id="shell">
+  <nav id="rail" aria-label="Sections"></nav>
+  <div id="content">
+    <div id="subtabs" role="tablist"></div>
+    <div id="main"></div>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+'use strict';
+/* ---------- helpers ---------- */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const hex2bytes=h=>{const a=new Uint8Array(h.length>>1);for(let i=0;i<a.length;i++)a[i]=parseInt(h.substr(i*2,2),16);return a;};
+const fmt1=v=>v==null?'-':(Math.round(v*10)/10).toFixed(1);
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const COL={artnet:'--art',sacn:'--sacn',dmx:'--dmx'};
+const colorFor=key=>css(COL[String(key).split(':')[0]]||'--ok');
+async function api(path,body){
+  const o=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)};
+  const r=await fetch('/api/'+path,o);
+  const j=await r.json().catch(()=>({error:'Unreadable reply'}));
+  if(!r.ok) throw new Error(j.error||('Error '+r.status));
+  return j;
+}
+let toastT=0;
+function toast(msg,bad){const t=$('#toast');t.textContent=msg;t.className=bad?'bad':'';t.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>t.style.display='none',bad?5200:2200);}
+async function act(path,body,okMsg){try{const r=await api(path,body);if(okMsg)toast(okMsg);return r;}catch(e){toast(e.message,true);return null;}}
+function streamName(k){const [p,u]=String(k).split(':');return p==='artnet'?'Art-Net '+u:p==='sacn'?'sACN '+u:p==='dmx'?'DMX in (USB)':k;}
+function streamOpts(streams,sel){return streams.map(s=>`<option value="${esc(s.key)}"${s.key===sel?' selected':''}>${esc(streamName(s.key))}${s.active?'':' (stopped)'}</option>`).join('');}
+function age(a){return a==null?'':a<3?'now':a<90?Math.round(a)+' s ago':a<5400?Math.round(a/60)+' min ago':Math.round(a/3600)+' h ago';}
+function busyInside(root){const a=document.activeElement;return a&&root.contains(a)&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName);}
+
+const S={sec:'dmx',tab:{dmx:'receive',eth:'status'},viewKey:'',mode:'bars',fmt:'dec',flick:false,streams:[],status:null,
+         faders:new Uint8Array(512),faderPage:0,pending:new Map(),dragging:false,txView:'faders',rdmSel:'',pktSince:0,pktFrozen:false};
+
+/* ---------- DMX canvas ---------- */
+function drawDmx(cv,data,o){
+  o=o||{};const mode=o.mode||'bars',col=o.color||css('--ok'),amber=css('--dmx');
+  const dpr=window.devicePixelRatio||1,W=Math.max(320,cv.clientWidth|0);
+  let L;
+  if(mode==='bars'){const cols=W>=720?128:64;L={mode,cols,rows:512/cols,cw:W/cols,chh:86,per:1};}
+  else if(mode==='grid'){const cols=W>=840?32:W>=420?16:8;L={mode,cols,rows:512/cols,cw:W/cols,chh:22,per:1};}
+  else{const per=mode==='rgbw'?4:3,n=Math.floor(512/per),cols=W>=1000?34:W>=560?17:10;L={mode,cols,rows:Math.ceil(n/cols),cw:W/cols,chh:Math.min(30,W/cols),per,n};}
+  const H=Math.ceil(L.rows*L.chh)+2;
+  if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.height=H+'px';}
+  cv._L=L;
+  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+  const fl=o.flick;
+  if(mode==='bars'){
+    const bh=L.chh-18;g.font='10px '+css('--mono');g.textBaseline='top';
+    for(let r=0;r<L.rows;r++){
+      const y0=r*L.chh;g.fillStyle='#0d1118';g.fillRect(0,y0,W,bh);
+      for(let c=0;c<L.cols;c++){
+        const i=r*L.cols+c,v=data[i],x=c*L.cw;
+        const ch=fl&&fl.cnt[i]>0;
+        if(ch){g.fillStyle='rgba(255,178,36,.28)';const a=fl.min[i]/255*bh,b=fl.max[i]/255*bh;g.fillRect(x,y0+bh-b,Math.max(1,L.cw-1),Math.max(2,b-a));}
+        if(v){g.fillStyle=ch?amber:col;const h=v/255*bh;g.fillRect(x,y0+bh-h,Math.max(1,L.cw-1),h);}
+        if(c%16===0){g.fillStyle='#5d6a80';g.fillText(String(i+1),x+1,y0+bh+3);g.fillStyle='#1b2230';g.fillRect(x,y0,1,bh);}
+      }
+    }
+  }else if(mode==='grid'){
+    g.font='11px '+css('--mono');g.textAlign='center';g.textBaseline='middle';
+    const f=o.fmt||'dec';
+    for(let i=0;i<512;i++){
+      const c=i%L.cols,r=(i/L.cols)|0,x=c*L.cw,y=r*L.chh,v=data[i];
+      g.globalAlpha=v/255;g.fillStyle=col;g.fillRect(x+1,y+1,L.cw-2,L.chh-2);g.globalAlpha=1;
+      if(fl&&fl.cnt[i]>0){g.strokeStyle=amber;g.lineWidth=2;g.strokeRect(x+1.5,y+1.5,L.cw-3,L.chh-3);}
+      const t=f==='hex'?v.toString(16).toUpperCase().padStart(2,'0'):f==='pct'?String(Math.round(v/2.55)):String(v);
+      g.fillStyle=v>150?'#000':v?'#fff':'#3d4758';g.fillText(t,x+L.cw/2,y+L.chh/2+1);
+    }
+    g.textAlign='left';
+  }else{
+    const s=Math.min(L.cw,L.chh)-2;
+    for(let p=0;p<L.n;p++){
+      const c=p%L.cols,r=(p/L.cols)|0,b=p*L.per;
+      let R=data[b],G=data[b+1],B=data[b+2];
+      if(L.per===4){const w=data[b+3];R=Math.min(255,R+w);G=Math.min(255,G+w);B=Math.min(255,B+w);}
+      g.fillStyle='#0d1118';g.fillRect(c*L.cw+1,r*L.chh+1,s,s);
+      g.fillStyle=`rgb(${R},${G},${B})`;g.fillRect(c*L.cw+1,r*L.chh+1,s,s);
+    }
+  }
+}
+function dmxHit(cv,ev){
+  const L=cv._L;if(!L)return -1;const r=cv.getBoundingClientRect(),x=ev.clientX-r.left,y=ev.clientY-r.top;
+  const c=Math.floor(x/L.cw),row=Math.floor(y/L.chh);if(c<0||c>=L.cols||row<0||row>=L.rows)return -1;
+  const i=(row*L.cols+c)*L.per;return i<512?i:-1;
+}
+function drawStrip(cv,data,col){
+  const W=256,H=22;cv.width=W;cv.height=H;const g=cv.getContext('2d');g.clearRect(0,0,W,H);
+  for(let x=0;x<W;x++){const v=Math.max(data[x*2],data[x*2+1]);if(v){g.globalAlpha=.25+.75*v/255;g.fillStyle=col;g.fillRect(x,0,1,H);}}
+  g.globalAlpha=1;
+}
+
+/* ---------- tabs ---------- */
+const SECTIONS=[['dmx','DMX'],['rdm','RDM'],['eth','Ethernet'],['tc','Timecode'],['hw','Hardware tests'],['set','Settings']];
+const SUBS={dmx:[['receive','Receive'],['transmit','Transmit'],['scenes','Scenes'],['fx','FX engine'],['timing','Timing'],['recorder','Recorder']],
+            eth:[['status','Status'],['protocols','Protocols'],['packets','Packets'],['devices','Devices'],['ping','Ping'],['multicast','Multicast']]};
+const T={};   // tab definitions: {every, build(root), tick(), leave()}
+
+/* ===== DMX: receive ===== */
+T['dmx/receive']={every:200,n:0,
+build(root){
+  root.innerHTML=`<div class="split">
+   <div><div class="row tools"><button id="rxCI">Clear stopped</button><button id="rxCA">Clear all</button></div><div id="rxList"></div></div>
+   <div><div class="row tools">
+     <div class="seg" id="vMode">${[['bars','Bars'],['grid','Values'],['rgb','RGB'],['rgbw','RGBW']].map(m=>`<button data-v="${m[0]}">${m[1]}</button>`).join('')}</div>
+     <div class="seg" id="vFmt">${[['dec','0-255'],['pct','%'],['hex','Hex']].map(m=>`<button data-v="${m[0]}">${m[1]}</button>`).join('')}</div>
+     <button id="vFlick" title="Marks every channel whose level changes, with the range it moved through">Flicker finder</button>
+     <button id="vFlickR">Reset</button>
+     <span style="flex:1"></span>
+     <select id="vScene" aria-label="Scene to store into"></select><button id="vStore">Store to scene</button>
+   </div>
+   <div id="vHead" class="row" style="margin-bottom:8px"></div>
+   <canvas id="dmxCv" height="360"></canvas><div id="readout"></div><div id="flickList" class="dim"></div></div></div>`;
+  const cv=$('#dmxCv');
+  const seg=(id,key)=>{const el=$(id);const mark=()=>$$('button',el).forEach(b=>b.classList.toggle('sel',b.dataset.v===S[key]));mark();el.onclick=e=>{if(e.target.dataset.v){S[key]=e.target.dataset.v;mark();this.draw();}};};
+  seg('#vMode','mode');seg('#vFmt','fmt');
+  $('#vFlick').classList.toggle('on',S.flick);
+  $('#vFlick').onclick=()=>{S.flick=!S.flick;$('#vFlick').classList.toggle('on',S.flick);this.draw();};
+  $('#vFlickR').onclick=()=>act('flicker_reset',{key:S.viewKey},'Flicker finder reset');
+  $('#rxCI').onclick=()=>act('rx_clear',{inactive:true});
+  $('#rxCA').onclick=()=>act('rx_clear',{});
+  $('#vScene').innerHTML=Array.from({length:12},(_,i)=>`<option value="${i+1}">Scene ${i+1}</option>`).join('');
+  $('#vStore').onclick=()=>{if(S.viewKey)act('scene',{op:'store',n:+$('#vScene').value,from:S.viewKey},'Stored '+streamName(S.viewKey)+' to scene '+$('#vScene').value);};
+  $('#rxList').onclick=e=>{const b=e.target.closest('.stream');if(b){S.viewKey=b.dataset.key;this.list();this.tick();}};
+  cv.onmousemove=e=>{const i=dmxHit(cv,e);const d=this.data;if(i<0||!d){$('#readout').textContent='';return;}
+    const L=cv._L;let t;
+    if(L.per>1)t=`Pixel ${i/L.per+1}, channels ${i+1}-${i+L.per}: `+Array.from(d.slice(i,i+L.per)).join(' / ');
+    else t=`Channel ${i+1}: ${d[i]}  (${Math.round(d[i]/2.55)}%, hex ${d[i].toString(16).toUpperCase().padStart(2,'0')})`;
+    $('#readout').textContent=t;};
+  cv.onmouseleave=()=>$('#readout').textContent='';
+  this.onResize=()=>this.draw();window.addEventListener('resize',this.onResize);
+},
+leave(){window.removeEventListener('resize',this.onResize);},
+list(){
+  const el=$('#rxList');if(!el)return;
+  if(!S.streams.length){el.innerHTML=`<div class="empty">Nothing received yet. Listening for Art-Net on every universe and for sACN universes ${esc(S.sacnRange||'1-16')}. Change the sACN range in Settings.</div>`;return;}
+  el.innerHTML=S.streams.map(s=>{
+    const src=s.sources.filter(x=>x.age<2.5||!s.active).map(x=>esc(x.name?x.name+' ('+x.ip+')':x.ip)).join(', ');
+    return `<button class="stream${s.key===S.viewKey?' sel':''}${s.active?'':' off'}" data-key="${esc(s.key)}" style="--c:var(${COL[s.proto]})">
+      <div class="t"><b>${esc(streamName(s.key))}</b><span class="mono">${s.active?s.fps+' fps':'stopped'}</span></div>
+      <div class="s">${esc(s.label)}, ${s.packets.toLocaleString()} packets${s.active?'':', last '+age(s.age)}</div>
+      <div class="s">${src}</div>
+      ${s.multi?'<span class="tag warn">More than one source</span>':''}${s.seq_err?`<span class="tag warn">${s.seq_err} out of sequence</span>`:''}</button>`;}).join('');
+},
+draw(){
+  const cv=$('#dmxCv');if(!cv||!this.data)return;
+  drawDmx(cv,this.data,{mode:S.mode,fmt:S.fmt,color:colorFor(S.viewKey),flick:S.flick?this.flick:null});
+  const fl=$('#flickList');
+  if(S.flick){
+    const f=this.flick,ch=[];if(f)for(let i=0;i<512;i++)if(f.cnt[i])ch.push(`${i+1} (${f.min[i]}-${f.max[i]}, ${f.cnt[i]>=255?'255+':f.cnt[i]} changes)`);
+    fl.textContent=ch.length?('Changing channels: '+ch.slice(0,40).join(', ')+(ch.length>40?` and ${ch.length-40} more`:'')):'Flicker finder is watching. No channel has changed since the last reset.';
+  }else fl.textContent='';
+},
+async tick(){
+  if(this.n++%3===0){const r=await api('rx');S.streams=r.streams;if(!S.viewKey&&r.streams.length)S.viewKey=(r.streams.find(s=>s.active)||r.streams[0]).key;this.list();}
+  const h=$('#vHead');
+  if(!S.viewKey){this.data=null;if(h)h.innerHTML='';return;}
+  const v=await api('view?key='+encodeURIComponent(S.viewKey));
+  if(!h)return;
+  if(!v.found){h.innerHTML='<span class="dim">This universe is no longer in the list.</span>';return;}
+  this.data=hex2bytes(v.hex);
+  this.flick=v.flicker?{cnt:hex2bytes(v.flicker.cnt),min:hex2bytes(v.flicker.min),max:hex2bytes(v.flicker.max)}:null;
+  h.innerHTML=`<h2 style="margin:0" class="c-${esc(v.proto)}">${esc(streamName(v.key))}</h2><span class="dim">${v.active?v.fps+' packets a second':'stopped '+age(v.age)}, ${v.slots} channels</span>`;
+  this.draw();
+}};
+
+/* ===== DMX: transmit ===== */
+function parseCmd(str){
+  const s=str.toLowerCase().replace(/\s+/g,' ').trim();const at=s.indexOf('@');
+  if(at<0)throw new Error('Use the form: 1 thru 12 @ 50%');
+  const selS=s.slice(0,at).trim();let lv=s.slice(at+1).trim(),val;
+  if(/^(full|fl|f)$/.test(lv))val=255;else if(/^(out|off|zero)$/.test(lv))val=0;
+  else if(/^\d+(\.\d+)?\s*%$/.test(lv))val=Math.round(parseFloat(lv)*2.55);
+  else if(/^\d+$/.test(lv))val=+lv;else throw new Error('Level not understood: '+lv);
+  val=clamp(val,0,255);const chans=new Set();
+  if(!selS){for(let i=1;i<=512;i++)chans.add(i);}
+  else for(const part of selS.split('+')){
+    const m=part.trim().match(/^(\d+)\s*(?:thru|through|t|-|>)\s*(\d+)$/)||part.trim().match(/^(\d+)$/);
+    if(!m)throw new Error('Channel selection not understood: '+part);
+    const a=+m[1],b=m[2]?+m[2]:a;for(let i=Math.min(a,b);i<=Math.max(a,b);i++)if(i>=1&&i<=512)chans.add(i);
+  }
+  if(!chans.size)throw new Error('No channels between 1 and 512 selected');
+  return [...chans].map(c=>[c,val]);
+}
+function queueFader(ch,v){S.faders[ch-1]=v;S.pending.set(ch,v);}
+setInterval(()=>{if(S.pending.size){const set=[...S.pending.entries()];S.pending.clear();api('faders',{set}).catch(()=>{});}},40);
+
+T['dmx/transmit']={every:500,sig:'',
+build(root){
+  root.innerHTML=`<div class="box"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Outputs</h2>
+     <div class="row"><button id="txAdd" class="primary">Add output</button><button id="txAllOn">Switch all on</button><button id="txAllOff">Switch all off</button></div></div>
+     <p class="dim">Every output starts switched off. Nothing is sent until you switch an output on.</p>
+     <div class="scroll"><table><thead><tr><th>Sending</th><th>Protocol</th><th>Universe</th><th>Send to</th><th>Priority</th><th>Data source</th><th>Merge</th><th class="num">Packets sent</th><th></th></tr></thead><tbody id="txRows"></tbody></table></div>
+     <div id="txEmpty" class="empty" style="display:none">No outputs yet. Add one to send Art-Net, sACN or USB DMX. The data source can be the live faders, a scene, the FX engine, or any universe being received, which makes this a protocol converter.</div></div>
+   <div class="box"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Live faders</h2>
+     <div class="row"><button id="fZero">All to zero</button><button id="fFull">All to full</button></div></div>
+     <div class="row tools"><input id="cmd" style="flex:1;min-width:220px;font-family:var(--mono)" placeholder="1 thru 12 @ 50%      1+5+9 @ full      @ 0" aria-label="Command line">
+       <button id="cmdGo">Set levels</button></div>
+     <p class="dim">Levels are 0 to 255 unless you add a % sign. Leave the channels out to set all 512.</p>
+     <div class="row tools"><button id="pgPrev" aria-label="Previous 24 channels">&lt;</button><span id="pgLabel" class="mono"></span><button id="pgNext" aria-label="Next 24 channels">&gt;</button>
+       <span style="flex:1"></span>
+       <label>Fixture test from channel<input id="fxStart" type="number" min="1" max="512" value="1"></label>
+       <select id="fxKind" aria-label="Fixture type"><option value="3">RGB</option><option value="4">RGBW</option></select>
+       <label>x<input id="fxCount" type="number" min="1" max="170" value="1" style="width:66px"></label>
+       <input id="fxColor" type="color" value="#ff0000" aria-label="Color"><button id="fxApply">Set color</button></div>
+     <div class="faders" id="faders"></div></div>
+   <div class="box"><div class="row" style="margin-bottom:8px"><h2 style="margin:0">Preview</h2><span id="pvName" class="dim"></span><button id="pvFaders" class="ghost">Show live faders</button></div><canvas id="txCv"></canvas></div>`;
+  $('#txAdd').onclick=async()=>{await act('tx_output',{op:'add',proto:'artnet',universe:0,source:'faders'});this.sig='';this.tick();};
+  $('#txAllOn').onclick=async()=>{await act('tx_all',{enabled:true});this.sig='';this.tick();};
+  $('#txAllOff').onclick=async()=>{await act('tx_all',{enabled:false});this.sig='';this.tick();};
+  $('#fZero').onclick=()=>{S.faders.fill(0);act('faders',{fill:0});this.faders();};
+  $('#fFull').onclick=()=>{S.faders.fill(255);act('faders',{fill:255});this.faders();};
+  const go=()=>{try{const set=parseCmd($('#cmd').value);set.forEach(([c,v])=>S.faders[c-1]=v);act('faders',{set});this.faders();$('#cmd').select();}catch(e){toast(e.message,true);}};
+  $('#cmdGo').onclick=go;$('#cmd').onkeydown=e=>{if(e.key==='Enter')go();};
+  $('#pgNext').onclick=()=>{S.faderPage=(S.faderPage+1)%22;this.mkFaders();};
+  $('#pgPrev').onclick=()=>{S.faderPage=(S.faderPage+21)%22;this.mkFaders();};
+  $('#fxApply').onclick=()=>{const st=+$('#fxStart').value||1,k=+$('#fxKind').value,n=clamp(+$('#fxCount').value||1,1,170),c=$('#fxColor').value;
+    const rgb=[1,3,5].map(i=>parseInt(c.substr(i,2),16));const set=[];
+    for(let i=0;i<n;i++){const b=st+i*k;rgb.forEach((v,j)=>{if(b+j<=512)set.push([b+j,v]);});if(k===4&&b+3<=512)set.push([b+3,0]);}
+    set.forEach(([ch,v])=>S.faders[ch-1]=v);act('faders',{set});this.faders();};
+  $('#pvFaders').onclick=()=>{S.txView='faders';};
+  const rows=$('#txRows');
+  rows.onchange=async e=>{const tr=e.target.closest('tr'),f=e.target.dataset.f;if(!tr||!f)return;
+    const v=e.target.type==='checkbox'?e.target.checked:e.target.value;
+    await act('tx_output',{op:'update',id:+tr.dataset.id,[f]:v});this.sig='';this.tick();};
+  rows.onclick=async e=>{const tr=e.target.closest('tr'),a=e.target.dataset.act;if(!tr||!a)return;const id=+tr.dataset.id;
+    if(a==='toggle')await act('tx_output',{op:'update',id,enabled:!e.target.classList.contains('on')});
+    if(a==='delete')await act('tx_output',{op:'delete',id});
+    if(a==='view'){S.txView='out:'+id;return;}
+    this.sig='';this.tick();};
+  this.mkFaders();
+},
+mkFaders(){
+  const el=$('#faders'),base=S.faderPage*24;$('#pgLabel').textContent=`Channels ${base+1} to ${Math.min(512,base+24)}`;
+  el.innerHTML='';
+  for(let i=0;i<24;i++){const ch=base+i+1;if(ch>512)break;
+    const d=document.createElement('div');d.className='fader';d.tabIndex=0;d.dataset.ch=ch;d.setAttribute('role','slider');d.setAttribute('aria-label','Channel '+ch);
+    d.innerHTML=`<span class="val"></span><div class="track"><div class="fill"></div></div><span class="ch">${ch}</span>`;
+    const set=e=>{const r=$('.track',d).getBoundingClientRect();const v=clamp(Math.round((r.bottom-e.clientY)/r.height*255),0,255);queueFader(ch,v);this.paint(d);};
+    d.onpointerdown=e=>{d.setPointerCapture(e.pointerId);S.dragging=true;set(e);};
+    d.onpointermove=e=>{if(e.buttons&&d.hasPointerCapture(e.pointerId))set(e);};
+    d.onpointerup=d.onpointercancel=()=>{S.dragging=false;};
+    d.onkeydown=e=>{const step={ArrowUp:1,ArrowDown:-1,PageUp:16,PageDown:-16}[e.key];let v=S.faders[ch-1];
+      if(step)v=clamp(v+step,0,255);else if(e.key==='Home')v=255;else if(e.key==='End')v=0;else return;e.preventDefault();queueFader(ch,v);this.paint(d);};
+    el.appendChild(d);}
+  this.faders();
+},
+paint(d){const v=S.faders[d.dataset.ch-1];$('.fill',d).style.height=(v/2.55)+'%';$('.val',d).textContent=v;d.setAttribute('aria-valuenow',v);},
+faders(){$$('#faders .fader').forEach(d=>this.paint(d));},
+async tick(){
+  const r=await api('tx');const rows=$('#txRows');if(!rows)return;
+  if(!S.dragging&&!S.pending.size){S.faders=hex2bytes(r.faders);this.faders();}
+  const sig=JSON.stringify([r.outputs.map(o=>[o.id,o.enabled,o.proto,o.universe,o.dest,o.priority,o.source,o.merge]),r.sources,r.usb.open]);
+  if(sig!==this.sig&&!busyInside(rows)){
+    this.sig=sig;$('#txEmpty').style.display=r.outputs.length?'none':'block';
+    rows.innerHTML=r.outputs.map(o=>{
+      const srcs=r.sources.some(s=>s.id===o.source)?r.sources:r.sources.concat([{id:o.source,name:streamName(o.source)+' (not seen yet)'}]);
+      return `<tr data-id="${o.id}"><td><button data-act="toggle" class="${o.enabled?'on':''}" aria-pressed="${o.enabled}">${o.enabled?'On':'Off'}</button></td>
+      <td><select data-f="proto" aria-label="Protocol">${[['artnet','Art-Net'],['sacn','sACN'],['usb','USB DMX']].map(p=>`<option value="${p[0]}"${p[0]===o.proto?' selected':''}>${p[1]}</option>`).join('')}</select></td>
+      <td>${o.proto==='usb'?'<span class="dim">-</span>':`<input data-f="universe" type="number" min="${o.proto==='sacn'?1:0}" max="${o.proto==='sacn'?63999:32767}" value="${o.universe}" aria-label="Universe">`}</td>
+      <td>${o.proto==='usb'?`<span class="dim">${r.usb.open?esc(r.usb.port):'no interface open'}</span>`:`<input data-f="dest" value="${esc(o.dest)}" placeholder="${o.proto==='sacn'?'multicast':'broadcast '+esc(r.bcast)}" style="width:176px" aria-label="Destination IP address">`}</td>
+      <td>${o.proto==='sacn'?`<input data-f="priority" type="number" min="0" max="200" value="${o.priority}" style="width:70px" aria-label="Priority">`:'<span class="dim">-</span>'}</td>
+      <td><select data-f="source" aria-label="Data source">${srcs.map(s=>`<option value="${esc(s.id)}"${s.id===o.source?' selected':''}>${esc(s.name)}</option>`).join('')}</select></td>
+      <td><label title="Highest level wins between the data source and the live faders"><input type="checkbox" data-f="merge"${o.merge?' checked':''}${o.source==='faders'?' disabled':''}> with faders</label></td>
+      <td class="num" data-sent></td><td><div class="row" style="flex-wrap:nowrap"><button data-act="view">Preview</button><button data-act="delete">Remove</button></div></td></tr>`;}).join('');
+  }
+  r.outputs.forEach(o=>{const c=$(`#txRows tr[data-id="${o.id}"] [data-sent]`);if(c)c.textContent=o.sent.toLocaleString();});
+  if(S.txView!=='faders'&&!r.outputs.some(o=>'out:'+o.id===S.txView))S.txView='faders';
+  $('#pvName').textContent=S.txView==='faders'?'Live faders':'Output '+(r.outputs.findIndex(o=>'out:'+o.id===S.txView)+1);
+  $('#pvFaders').style.display=S.txView==='faders'?'none':'';
+  let data=S.faders;if(S.txView!=='faders'){const v=await api('view?key='+encodeURIComponent(S.txView));if(v.found)data=hex2bytes(v.hex);}
+  const cv=$('#txCv');if(cv)drawDmx(cv,data,{mode:'bars'});
+}};
+
+/* ===== DMX: scenes ===== */
+T['dmx/scenes']={every:1000,sig:'',
+build(root){
+  root.innerHTML=`<div class="row tools"><label>Store from<select id="scFrom"></select></label><span class="dim">Scenes are saved on this computer and survive a restart.</span></div><div class="scenes" id="scGrid"></div>`;
+  $('#scGrid').onclick=async e=>{const c=e.target.closest('.scene'),a=e.target.dataset.act;if(!c||!a)return;const n=+c.dataset.n;
+    if(a==='store')await act('scene',{op:'store',n,from:$('#scFrom').value},'Stored to scene '+n);
+    if(a==='recall')await act('scene',{op:'recall',n},'Scene '+n+' is on the live faders');
+    if(a==='clear')await act('scene',{op:'clear',n});
+    if(a==='rename'){const nm=prompt('Name for scene '+n,c.dataset.name);if(nm!==null)await act('scene',{op:'rename',n,name:nm});}
+    this.sig='';this.tick();};
+},
+async tick(){
+  const [r,rx]=await Promise.all([api('scenes'),api('rx')]);const grid=$('#scGrid');if(!grid)return;
+  const from=$('#scFrom');const fsig=JSON.stringify(rx.streams.map(s=>s.key));
+  if(from.dataset.sig!==fsig&&document.activeElement!==from){const cur=from.value||'faders';from.dataset.sig=fsig;
+    from.innerHTML=`<option value="faders">Live faders</option><option value="fx">FX engine (as it is now)</option>`+streamOpts(rx.streams,cur);from.value=cur;if(!from.value)from.value='faders';}
+  const sig=JSON.stringify(r.scenes);if(sig===this.sig)return;this.sig=sig;
+  grid.innerHTML=r.scenes.map(s=>`<div class="scene${s.used?' used':''}" data-n="${s.n}" data-name="${esc(s.name)}">
+     <div class="nm"><span>${esc(s.name)}</span><span class="dim">${s.used?s.lit+' channels up':'empty'}</span></div><canvas></canvas>
+     <div class="row"><button data-act="store">Store</button><button data-act="recall"${s.used?'':' disabled'}>Recall</button><button data-act="rename" class="ghost">Rename</button><button data-act="clear" class="ghost"${s.used?'':' disabled'}>Clear</button></div></div>`).join('');
+  r.scenes.forEach((s,i)=>drawStrip($$('#scGrid canvas')[i],s.used?hex2bytes(s.hex):new Uint8Array(512),css('--ok')));
+}};
+
+/* ===== DMX: FX ===== */
+T['dmx/fx']={every:100,taps:[],loaded:false,
+build(root){
+  this.loaded=false;
+  root.innerHTML=`<div class="cols2"><div class="box"><h2>FX engine</h2>
+   <p class="dim">The effect runs whenever an output uses FX engine as its data source.</p>
+   <div class="form" id="fxForm">
+    <label for="fx_wave">Waveform</label><select id="fx_wave" data-k="wave"><option value="sine">Sine</option><option value="saw">Saw</option><option value="triangle">Triangle</option><option value="pwm">Square (PWM)</option><option value="random">Random</option></select>
+    <label for="fx_bpm">Speed, steps a minute</label><div class="row"><input id="fx_bpm" data-k="bpm" type="number" min="1" max="3000"><button id="fxTap">Tap</button></div>
+    <label for="fx_start">First channel</label><input id="fx_start" data-k="start" type="number" min="1" max="512">
+    <label for="fx_end">Last channel</label><input id="fx_end" data-k="end" type="number" min="1" max="512">
+    <label for="fx_group">Channels per step</label><input id="fx_group" data-k="group" type="number" min="1" max="512">
+    <label for="fx_repeat">Repeat every, steps (0 = whole range)</label><input id="fx_repeat" data-k="repeat" type="number" min="0" max="512">
+    <label for="fx_width">Waveform width, %</label><input id="fx_width" data-k="width" type="number" min="1" max="100">
+    <label for="fx_dir">Direction</label><select id="fx_dir" data-k="dir"><option value="fwd">Forward</option><option value="rev">Reverse</option></select>
+    <label for="fx_low">Low level</label><input id="fx_low" data-k="low" type="number" min="0" max="255">
+    <label for="fx_high">High level</label><input id="fx_high" data-k="high" type="number" min="0" max="255">
+    <label for="fx_invert">Invert</label><input id="fx_invert" data-k="invert" type="checkbox">
+   </div></div>
+   <div class="box"><h2>Ready-made checks</h2>
+    <div class="row"><button data-p="walk">Channel walk, one at a time</button><button data-p="flash">Flash the whole range</button><button data-p="wave">Rolling sine wave</button><button data-p="rgb">RGB pixel chase</button><button data-p="rand">Random levels</button></div>
+    <h3>Live output of the effect</h3><canvas id="fxCv"></canvas></div></div>`;
+  const send=async b=>{const r=await act('fx',b);if(r)this.fill(r);};
+  $('#fxForm').onchange=e=>{const k=e.target.dataset.k;if(k)send({[k]:e.target.type==='checkbox'?e.target.checked:e.target.value});};
+  $('#fxTap').onclick=()=>{const now=performance.now();this.taps=this.taps.filter(t=>now-t<3000);this.taps.push(now);
+    if(this.taps.length>=2){const d=(this.taps[this.taps.length-1]-this.taps[0])/(this.taps.length-1);send({bpm:Math.round(60000/d),restart:true});}};
+  root.onclick=e=>{const p=e.target.dataset.p;if(!p)return;const st=+$('#fx_start').value,en=+$('#fx_end').value,n=en-st+1;
+    const P={walk:{wave:'pwm',group:1,repeat:0,width:Math.max(1,Math.floor(100/n)),bpm:120,low:0,high:255,invert:false,dir:'fwd'},
+             flash:{wave:'pwm',group:Math.max(1,n),repeat:2,width:50,bpm:120,low:0,high:255,invert:false},
+             wave:{wave:'sine',group:1,repeat:0,width:100,bpm:240,low:0,high:255,invert:false},
+             rgb:{wave:'pwm',group:1,repeat:3,width:34,bpm:60,low:0,high:255,invert:false},
+             rand:{wave:'random',group:1,repeat:0,width:100,bpm:240,low:0,high:255,invert:false}}[p];
+    send(Object.assign({restart:true},P));};
+},
+fill(r){$$('#fxForm [data-k]').forEach(i=>{if(document.activeElement===i)return;if(i.type==='checkbox')i.checked=!!r[i.dataset.k];else i.value=r[i.dataset.k];});},
+async tick(){
+  if(!this.loaded){this.fill(await api('fx'));this.loaded=true;}
+  const v=await api('view?key=fx');const cv=$('#fxCv');if(cv)drawDmx(cv,hex2bytes(v.hex),{mode:'bars'});
+}};
+
+/* ===== DMX: timing ===== */
+T['dmx/timing']={every:500,
+build(root){
+  root.innerHTML=`<div class="row tools"><label>Universe<select id="tmSel"></select></label><button id="tmReset">Reset statistics</button></div>
+   <div id="tmBody"></div><h3>Time between packets, most recent 240</h3><canvas id="tmCv" style="height:180px"></canvas>
+   <p class="dim" style="margin-top:12px">This measures packets as they arrive at this computer. Break and mark-after-break lengths of a DMX cable signal need test hardware on the wire; see Hardware tests.</p>`;
+  $('#tmSel').onchange=e=>{S.viewKey=e.target.value;this.tick();};
+  $('#tmReset').onclick=()=>act('timing_reset',{},'Statistics reset');
+},
+async tick(){
+  const rx=await api('rx');S.streams=rx.streams;const sel=$('#tmSel');if(!sel)return;
+  if(!S.viewKey&&rx.streams.length)S.viewKey=rx.streams[0].key;
+  const sig=JSON.stringify(rx.streams.map(s=>[s.key,s.active]));
+  if(sel.dataset.sig!==sig&&document.activeElement!==sel){sel.dataset.sig=sig;sel.innerHTML=streamOpts(rx.streams,S.viewKey);}
+  const body=$('#tmBody');
+  if(!S.viewKey){body.innerHTML='<div class="empty">Nothing is being received yet, so there is nothing to time.</div>';return;}
+  const t=await api('timing?key='+encodeURIComponent(S.viewKey));if(!t.found){body.innerHTML='<div class="empty">That universe is no longer in the list.</div>';return;}
+  const tile=(k,v,warn)=>`<div class="tile${warn?' warn':''}"><div class="v">${v}</div><div class="k">${k}</div></div>`;
+  const live=t.sources.filter(s=>s.age<2.5).length;
+  body.innerHTML=`<div class="tiles">${tile('packets a second',t.active?t.fps:'0',!t.active)}${tile('average gap, ms',fmt1(t.interval_avg))}${tile('shortest gap, ms',fmt1(t.interval_min))}
+    ${tile('longest gap, ms',fmt1(t.interval_max),t.interval_avg&&t.interval_max>t.interval_avg*2.5)}${tile('jitter, ms',fmt1(t.jitter))}${tile('channels in packet',t.slots)}
+    ${tile('out of sequence',t.seq_err,t.seq_err>0)}${tile('sources sending now',live,live>1)}${tile('packets counted',t.packets.toLocaleString())}${t.alt_start_codes?tile('non-dimmer start codes',t.alt_start_codes):''}</div>`;
+  const cv=$('#tmCv'),dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=180;cv.width=W*dpr;cv.height=H*dpr;const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);
+  const d=t.intervals;if(!d.length)return;const top=Math.max(50,Math.max(...d)*1.15);
+  g.font='11px '+css('--mono');g.fillStyle='#5d6a80';g.strokeStyle='#1b2230';
+  for(let ms=0;ms<=top;ms+=top>200?100:top>100?50:10){const y=H-4-ms/top*(H-14);g.beginPath();g.moveTo(34,y);g.lineTo(W,y);g.stroke();g.fillText(ms+'',2,y+4);}
+  g.fillStyle=colorFor(S.viewKey);const bw=(W-36)/240;
+  d.forEach((v,i)=>{const h=v/top*(H-14);g.fillRect(36+i*bw,H-4-h,Math.max(1,bw-1),h);});
+}};
+
+/* ===== DMX: recorder ===== */
+T['dmx/recorder']={every:400,
+build(root){
+  root.innerHTML=`<div class="box"><h2>Recorder</h2><p class="dim">Record one incoming universe, then play it back in a loop. To send the playback out, give an output the data source Recording playback.</p>
+   <div class="row tools"><label>Universe<select id="rcSel"></select></label><button id="rcRec" class="danger">Record</button><button id="rcStop">Stop</button><button id="rcPlay" class="primary">Play in a loop</button></div>
+   <div class="tiles" id="rcTiles"></div>
+   <h3>Saved recordings</h3><div class="row tools"><input id="rcName" placeholder="Name for this recording" aria-label="Recording name"><button id="rcSave">Save</button></div><div id="rcFiles"></div></div>`;
+  $('#rcRec').onclick=()=>act('rec',{op:'start',key:$('#rcSel').value});
+  $('#rcStop').onclick=()=>act('rec',{op:'stop'});
+  $('#rcPlay').onclick=()=>act('rec',{op:'play'});
+  $('#rcSave').onclick=()=>act('rec',{op:'save',name:$('#rcName').value},'Saved');
+  $('#rcFiles').onclick=e=>{const n=e.target.dataset.n,a=e.target.dataset.act;if(!a)return;
+    if(a==='load')act('rec',{op:'load',name:n},'Loaded '+n);if(a==='del'&&confirm('Delete the recording '+n+'?'))act('rec',{op:'delete',name:n});};
+},
+async tick(){
+  const [r,rx]=await Promise.all([api('rec'),api('rx')]);const sel=$('#rcSel');if(!sel)return;
+  const sig=JSON.stringify(rx.streams.map(s=>[s.key,s.active]));
+  if(sel.dataset.sig!==sig&&document.activeElement!==sel){const cur=sel.value||S.viewKey;sel.dataset.sig=sig;sel.innerHTML=streamOpts(rx.streams,cur)||'<option value="">nothing received yet</option>';}
+  const st={idle:'Stopped',rec:'Recording '+streamName(r.key),play:'Playing'}[r.state];
+  const tile=(k,v)=>`<div class="tile"><div class="v">${esc(v)}</div><div class="k">${k}</div></div>`;
+  $('#rcTiles').innerHTML=tile('state',st)+tile('frames held',r.frames.toLocaleString())+tile('length, seconds',fmt1(r.state==='rec'?r.pos:r.dur))+(r.state==='play'?tile('playback position, s',fmt1(r.pos)):'')+(r.name?tile('loaded recording',r.name):'');
+  $('#rcFiles').innerHTML=r.files.length?'<table>'+r.files.map(f=>`<tr><td>${esc(f)}</td><td style="text-align:right"><button data-act="load" data-n="${esc(f)}">Load</button> <button class="ghost" data-act="del" data-n="${esc(f)}">Delete</button></td></tr>`).join('')+'</table>':'<div class="empty">No saved recordings yet.</div>';
+}};
+
+/* ===== RDM ===== */
+T['rdm/']={every:700,sig:'',logN:0,
+build(root){
+  this.sig='';this.logN=0;
+  root.innerHTML=`<div class="box"><h2>RDM through an Art-Net node</h2>
+    <p class="dim">RDM travels through an Art-Net node that has RDM switched on for the port. Pick the node and the universe of that port.</p>
+    <div class="row"><label>Node<select id="rdNode"></select></label><label>IP address<input id="rdIp" placeholder="2.0.0.10" style="width:150px"></label>
+     <label>Universe<input id="rdUni" type="number" min="0" max="32767" value="0"></label>
+     <button id="rdFull" class="primary">Search for devices</button><button id="rdList">Read the node's list</button><button id="rdScan" class="ghost">Look for nodes</button><button id="rdClear" class="ghost">Clear</button></div>
+    <div id="rdBusy" class="dim" style="margin-top:8px;min-height:20px"></div></div>
+   <div class="split" style="grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);margin-top:14px">
+    <div class="box"><h2>Devices</h2><div class="scroll"><table><thead><tr><th></th><th>UID</th><th>Label</th><th>Model</th><th class="num">Address</th><th class="num">Channels</th><th></th></tr></thead><tbody id="rdRows"></tbody></table></div><div id="rdEmpty" class="empty"></div></div>
+    <div class="box" id="rdDev"><div class="empty">Pick a device to see and change its settings.</div></div></div>
+   <div class="box" style="margin-top:14px"><div class="row" style="justify-content:space-between"><h2 style="margin:0">RDM traffic</h2><button id="rdLogClear" class="ghost">Clear log</button></div>
+    <p class="dim">Every RDM message this computer sends, receives or overhears on Art-Net, newest first.</p>
+    <div class="scroll" style="max-height:300px"><table class="log"><thead><tr><th>Time</th><th></th><th>From</th><th>To</th><th>Command</th><th>Parameter</th><th>Data</th></tr></thead><tbody id="rdLog"></tbody></table></div></div>`;
+  $('#rdNode').onchange=e=>{const [ip,u]=e.target.value.split('|');if(ip){$('#rdIp').value=ip;$('#rdUni').value=u;}};
+  const go=full=>act('rdm_discover',{ip:$('#rdIp').value,universe:+$('#rdUni').value,full});
+  $('#rdFull').onclick=()=>go(true);$('#rdList').onclick=()=>go(false);
+  $('#rdScan').onclick=()=>act('artpoll',{},'Asked every Art-Net node to answer');
+  $('#rdClear').onclick=async()=>{await act('rdm_clear',{});S.rdmSel='';$('#rdDev').innerHTML='<div class="empty">Pick a device to see and change its settings.</div>';this.sig='';};
+  $('#rdLogClear').onclick=async()=>{await act('rdm_clear',{log:true});$('#rdLog').innerHTML='';};
+  $('#rdRows').onclick=async e=>{const tr=e.target.closest('tr');if(!tr)return;const key=tr.dataset.key;
+    if(e.target.dataset.act==='ident'){await act('rdm_set',{key,what:'identify',value:!e.target.classList.contains('on')});this.sig='';return;}
+    S.rdmSel=key;this.sig='';this.detail(key);};
+  api('artpoll',{}).catch(()=>{});
+},
+async detail(key){
+  const box=$('#rdDev');box.innerHTML='<div class="empty">Reading the device.</div>';
+  const d=await act('rdm_detail',{key});if(!d||!$('#rdDev'))return;if(S.rdmSel!==key)return;
+  if(!d.info){box.innerHTML='<div class="empty">The device did not answer. Check the node, the universe and the cable, then try again.</div>';return;}
+  const i=d.info;
+  box.innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(d.label||d.model||d.uid)}</h2><div class="row"><button id="dvId" class="${d.identify?'on':''}">${d.identify?'Identifying':'Identify'}</button><button id="dvRef" class="ghost">Read again</button></div></div>
+   <dl class="kv" style="margin:12px 0"><dt>UID</dt><dd>${esc(d.uid)}</dd><dt>Manufacturer</dt><dd>${esc(d.manufacturer)}</dd><dt>Model</dt><dd>${esc(d.model)} (${esc(i.model_id)})</dd>
+    <dt>Software</dt><dd>${esc(d.software)}</dd><dt>Channels used</dt><dd>${i.footprint}</dd><dt>Sub-devices</dt><dd>${i.subdevices}</dd><dt>RDM version</dt><dd>${esc(i.protocol)}</dd><dt>Reached through</dt><dd>${esc(d.ip)}, universe ${d.universe}</dd></dl>
+   <div class="form"><label for="dvAddr">DMX start address</label><div class="row"><input id="dvAddr" type="number" min="1" max="512" value="${i.address}"><button data-set="address">Set address</button></div>
+    <label for="dvPers">Personality</label><div class="row"><select id="dvPers">${d.personalities.map(p=>`<option value="${p.n}"${p.n===i.personality?' selected':''}>${p.n}: ${esc(p.name||'(no name)')}${p.footprint!=null?', '+p.footprint+' ch':''}</option>`).join('')||`<option value="${i.personality}">${i.personality}</option>`}</select><button data-set="personality">Set personality</button></div>
+    <label for="dvLabel">Device label</label><div class="row"><input id="dvLabel" maxlength="32" value="${esc(d.label)}"><button data-set="label">Set label</button></div></div>
+   ${d.sensors.length?`<h3>Sensors</h3><table><thead><tr><th>Sensor</th><th class="num">Now</th><th class="num">Lowest</th><th class="num">Highest</th><th class="num">Range</th></tr></thead><tbody>${d.sensors.map(s=>{const f=v=>v==null?'-':(Math.round(v*s.scale*100)/100)+' '+esc(s.unit);return `<tr><td>${esc(s.name)}</td><td class="num">${f(s.value)}</td><td class="num">${f(s.low)}</td><td class="num">${f(s.high)}</td><td class="num">${f(s.rmin)} to ${f(s.rmax)}</td></tr>`;}).join('')}</tbody></table>`:''}
+   <h3>Any other parameter</h3><div class="row"><select id="dvCc" aria-label="Command"><option value="get">GET</option><option value="set">SET</option></select>
+     <input id="dvPid" placeholder="PID, hex e.g. 0400" style="width:150px" class="mono" list="dvPids" aria-label="Parameter ID"><datalist id="dvPids">${d.pids.map(p=>`<option value="${esc(p.pid)}">${esc(p.name)}</option>`).join('')}</datalist>
+     <input id="dvData" placeholder="data bytes, hex" style="width:160px" class="mono" aria-label="Data bytes"><button id="dvSend">Send</button></div><div id="dvOut" class="mono" style="margin-top:8px;word-break:break-all"></div>
+   ${d.pids.length?`<h3>Parameters this device says it supports</h3><div>${d.pids.map(p=>`<span class="tag mono" title="${esc(p.name)}">${esc(p.pid)} ${esc(p.name)}</span>`).join('')}</div>`:''}`;
+  $('#dvId').onclick=async()=>{await act('rdm_set',{key,what:'identify',value:!d.identify});this.detail(key);this.sig='';};
+  $('#dvRef').onclick=()=>this.detail(key);
+  box.onclick=async e=>{const w=e.target.dataset.set;if(!w)return;const val={address:$('#dvAddr').value,personality:$('#dvPers').value,label:$('#dvLabel').value}[w];
+    const r=await act('rdm_set',{key,what:w,value:val});if(r){toast(r.ok?'Device updated':'The device refused: '+(r.reason||r.status),!r.ok);this.detail(key);this.sig='';}};
+  $('#dvSend').onclick=async()=>{const r=await act('rdm_raw',{key,cc:$('#dvCc').value,pid:'0x'+$('#dvPid').value.replace(/^0x/i,''),data:$('#dvData').value});
+    if(r)$('#dvOut').textContent=r.ok?('Answer: '+(r.pd||'(no data)')+(r.text?'   "'+r.text+'"':'')):('No luck: '+(r.reason||r.status));};
+},
+async tick(){
+  const r=await api('rdm');const rows=$('#rdRows');if(!rows)return;
+  $('#rdBusy').textContent=r.busy||r.error||'';$('#rdBusy').style.color=r.error&&!r.busy?css('--bad'):'';
+  $('#rdFull').disabled=$('#rdList').disabled=!!r.busy;
+  const nsel=$('#rdNode'),nsig=JSON.stringify(r.nodes);
+  if(nsel.dataset.sig!==nsig&&document.activeElement!==nsel){nsel.dataset.sig=nsig;const opts=[];
+    r.nodes.forEach(n=>n.universes.forEach(u=>opts.push(`<option value="${esc(n.ip)}|${u}">${esc(n.name||n.ip)}, universe ${u}${n.rdm?'':' (says no RDM)'}</option>`)));
+    nsel.innerHTML='<option value="">'+(opts.length?'choose a node port':'no nodes found yet')+'</option>'+opts.join('');
+    if(!$('#rdIp').value&&r.nodes.length){$('#rdIp').value=r.nodes[0].ip;if(r.nodes[0].universes.length)$('#rdUni').value=r.nodes[0].universes[0];}}
+  const sig=JSON.stringify([r.devices,S.rdmSel]);
+  if(sig!==this.sig){this.sig=sig;
+    rows.innerHTML=r.devices.map(d=>`<tr class="pick${d.key===S.rdmSel?' sel':''}" data-key="${esc(d.key)}"><td><span class="dot ${d.online?'live':d.online===false?'bad':''}" title="${d.online?'answering':d.online===false?'not answering':'not read yet'}"></span></td>
+      <td class="mono">${esc(d.uid)}</td><td>${esc(d.label)}</td><td>${esc(d.model)}<div class="dim">${esc(d.manufacturer)}</div></td><td class="num">${d.info?d.info.address:''}</td><td class="num">${d.info?d.info.footprint:''}</td>
+      <td><button data-act="ident" class="${d.identify?'on':''}">${d.identify?'Identifying':'Identify'}</button></td></tr>`).join('');
+    $('#rdEmpty').textContent=r.devices.length?'':'No devices yet. Choose a node port above and search.';}
+  const log=$('#rdLog');const fresh=r.log.filter(l=>l.n>this.logN);
+  if(fresh.length){this.logN=r.log[r.log.length-1].n;
+    const dir={tx:'sent',rx:'answer',seen:'overheard'};
+    log.insertAdjacentHTML('afterbegin',fresh.reverse().map(l=>`<tr class="${esc(l.dir)}"><td>${new Date(l.t*1000).toLocaleTimeString()}</td><td>${dir[l.dir]||''}</td><td>${esc(l.src)}</td><td>${esc(l.dest)}</td>
+      <td>${esc(l.cc)}${l.rtype===2&&/RESP/.test(l.cc)?' NACK':''}</td><td>${esc(l.pid)} ${esc(l.pidname)}</td><td>${esc(l.pd)}${l.ok?'':' <span class="c-dmx">bad checksum</span>'}</td></tr>`).join(''));
+    while(log.children.length>300)log.lastChild.remove();}
+}};
+
+/* ===== Ethernet ===== */
+T['eth/status']={every:1000,
+build(root){root.innerHTML=`<div class="tiles" id="nsTiles"></div><h3>Traffic this app can see, last 90 seconds (kilobits a second)</h3><canvas id="nsCv" style="height:150px"></canvas>
+  <h3>Network adapters on this computer</h3><div class="scroll"><table><thead><tr><th></th><th>Adapter</th><th>IP address</th><th>Subnet mask</th><th>Broadcast address</th></tr></thead><tbody id="nsIf"></tbody></table></div>
+  <p class="dim" style="margin-top:12px">Change the adapter in Settings. Link speed, duplex and dropped-frame counters belong to the adapter's driver; your operating system's adapter status shows them.</p>`;},
+async tick(){
+  const n=await api('net');const t=$('#nsTiles');if(!t)return;
+  const tile=(k,v)=>`<div class="tile"><div class="v">${esc(v)}</div><div class="k">${k}</div></div>`;
+  t.innerHTML=tile('this computer',n.iface.ip)+tile('subnet mask',n.iface.mask)+tile('receiving, kbit/s',fmt1(n.rates.rx_kbps))+tile('receiving, packets/s',n.rates.rx_pps)
+    +tile('sending, kbit/s',fmt1(n.rates.tx_kbps))+tile('sending, packets/s',n.rates.tx_pps)+tile('packets received',n.counters.rx_packets.toLocaleString())+tile('packets sent',n.counters.tx_packets.toLocaleString())+tile('multicast groups joined',n.groups);
+  $('#nsIf').innerHTML=n.interfaces.map(f=>`<tr><td><span class="dot ${f.ip===n.iface.ip?'live':''}"></span></td><td>${esc(f.name)}</td><td class="mono">${esc(f.ip)}</td><td class="mono">${esc(f.mask)}</td><td class="mono">${esc(f.bcast)}</td></tr>`).join('');
+  const cv=$('#nsCv'),dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=150;cv.width=W*dpr;cv.height=H*dpr;const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);
+  const h=n.hist;const top=Math.max(10,...h.map(x=>Math.max(x[0],x[1])))*1.15;
+  g.font='11px '+css('--mono');g.fillStyle='#5d6a80';g.fillText(Math.round(top)+'',2,12);g.fillText('0',2,H-4);
+  [[0,css('--ok')],[1,css('--art')]].forEach(([k,c])=>{g.strokeStyle=c;g.lineWidth=2;g.beginPath();h.forEach((x,i)=>{const px=40+i*(W-44)/89,py=H-4-x[k]/top*(H-16);i?g.lineTo(px,py):g.moveTo(px,py);});g.stroke();});
+  g.fillStyle=css('--ok');g.fillText('receiving',W-150,12);g.fillStyle=css('--art');g.fillText('sending',W-70,12);
+}};
+T['eth/protocols']={every:1000,
+build(root){root.innerHTML=`<div class="scroll"><table><thead><tr><th>Protocol</th><th>State</th><th class="num">Packets/s</th><th class="num">kbit/s</th><th class="num">Packets</th><th>Coming from</th><th>How it is recognized</th></tr></thead><tbody id="pdRows"></tbody></table></div>
+  <p class="dim" style="margin-top:12px">This listens on each protocol's usual port and multicast group. It sees broadcast traffic, multicast it has joined and anything sent to this computer. It cannot see traffic between two other devices on a switch; that needs a mirrored switch port and a packet capture tool. OSC has no fixed port, and its usual ports often belong to programs on this computer, so add the OSC port you care about under Extra UDP ports to watch in Settings.</p>`;},
+async tick(){const r=await api('detector');const el=$('#pdRows');if(!el)return;
+  el.innerHTML=r.protocols.map(p=>`<tr><td style="font-size:17px">${esc(p.name)}</td><td><span class="dot ${p.state==='active'?'live':p.state==='seen'?'was':''}"></span>${p.state==='active'?'active':p.state==='seen'?'was active, last '+age(p.age):'not detected'}</td>
+    <td class="num">${p.state==='active'?p.pps:''}</td><td class="num">${p.state==='active'?p.kbps:''}</td><td class="num">${p.packets?p.packets.toLocaleString():''}</td>
+    <td class="mono">${esc(p.sources.join(', '))}${p.source_count>p.sources.length?' +'+(p.source_count-p.sources.length):''}</td><td class="dim">${esc(p.note)}</td></tr>`).join('');}};
+T['eth/packets']={every:400,
+build(root){S.pktSince=0;root.innerHTML=`<div class="row tools"><button id="pkFreeze">Freeze</button><button id="pkClear">Clear</button><label>Show only<input id="pkFilter" placeholder="protocol, address or text" style="width:240px"></label></div>
+  <div class="scroll" style="max-height:70vh"><table class="log"><thead><tr><th>Time</th><th>Protocol</th><th>From</th><th>To port</th><th class="num">Bytes</th><th>Contents</th></tr></thead><tbody id="pkRows"></tbody></table></div>`;
+  $('#pkFreeze').onclick=e=>{S.pktFrozen=!S.pktFrozen;e.target.classList.toggle('on',S.pktFrozen);e.target.textContent=S.pktFrozen?'Frozen':'Freeze';};
+  $('#pkFreeze').classList.toggle('on',S.pktFrozen);
+  $('#pkClear').onclick=()=>{$('#pkRows').innerHTML='';};},
+async tick(){
+  if(S.pktFrozen)return;const r=await api('packets?since='+S.pktSince);const el=$('#pkRows');if(!el)return;S.pktSince=r.seq;
+  const f=$('#pkFilter').value.toLowerCase();
+  const rows=r.packets.filter(p=>!f||(p[2]+' '+p[3]+' '+p[7]).toLowerCase().includes(f)).slice(-120).reverse();
+  if(rows.length){el.insertAdjacentHTML('afterbegin',rows.map(p=>{const d=new Date(p[1]*1000);
+    return `<tr><td>${d.toLocaleTimeString()}.${String(d.getMilliseconds()).padStart(3,'0')}</td><td>${esc(p[2])}</td><td>${esc(p[3])}:${p[4]}</td><td>${p[5]}</td><td class="num">${p[6]}</td><td>${esc(p[7])}</td></tr>`;}).join(''));
+    while(el.children.length>400)el.lastChild.remove();}
+}};
+T['eth/devices']={every:1500,
+build(root){root.innerHTML=`<div class="row tools"><button id="dvPoll" class="primary">Find Art-Net nodes</button><button id="dvSweep">Ping every address on this network</button><label><input type="checkbox" id="dvAuto"> keep asking Art-Net nodes every 4 seconds</label><button id="dvClear" class="ghost">Clear</button><span id="dvProg" class="dim"></span></div>
+  <h3>Art-Net nodes</h3><div class="scroll"><table><thead><tr><th>Name</th><th>IP address</th><th>MAC address</th><th>Ports</th><th>Firmware</th><th>RDM</th><th>Status report</th><th>Seen</th></tr></thead><tbody id="dvNodes"></tbody></table></div>
+  <h3>Everything seen on the network</h3><div class="scroll"><table><thead><tr><th>IP address</th><th>MAC address</th><th>Name</th><th>Talking</th><th class="num">Ping, ms</th><th>Seen</th></tr></thead><tbody id="dvAll"></tbody></table></div>
+  <p class="dim" style="margin-top:12px">Devices show up when they send something this computer can hear, or when they answer a ping. A quiet device on a managed switch can stay invisible.</p>`;
+  $('#dvPoll').onclick=()=>act('artpoll',{},'Asked every Art-Net node to answer');
+  $('#dvSweep').onclick=()=>act('sweep',{});
+  $('#dvAuto').onchange=e=>act('settings',{auto_poll:e.target.checked});
+  $('#dvClear').onclick=()=>act('devices_clear',{});
+  api('artpoll',{}).catch(()=>{});},
+async tick(){const r=await api('devices');const el=$('#dvNodes');if(!el)return;
+  if(document.activeElement!==$('#dvAuto'))$('#dvAuto').checked=r.auto_poll;
+  const sw=r.sweep;$('#dvProg').textContent=sw.running?`Pinging ${sw.done} of ${sw.total}, ${sw.found} answered`:(sw.note||(sw.total?`${sw.found} of ${sw.total} addresses answered a ping`:''));
+  $('#dvSweep').disabled=sw.running;
+  el.innerHTML=r.nodes.map(n=>`<tr><td style="font-size:17px">${esc(n.short||n.long)}<div class="dim" style="font-size:13px">${esc(n.long)}</div></td><td class="mono">${esc(n.seen_from)}</td><td class="mono">${esc(n.mac)}</td>
+    <td>${n.ports.map(p=>`<span class="tag">${p.dir==='out'?'out':'in'} ${p.universe}</span>`).join('')}</td><td class="mono">${esc(n.firmware)}</td><td>${n.rdm?'yes':'no'}</td><td class="dim">${esc(n.report)}</td><td>${age(n.age)}</td></tr>`).join('')
+    ||'<tr><td colspan="8" class="empty">No Art-Net node has answered yet.</td></tr>';
+  $('#dvAll').innerHTML=r.devices.map(d=>`<tr><td class="mono">${esc(d.ip)}${d.local?' <span class="dim">(this computer)</span>':''}</td><td class="mono">${esc(d.mac)}</td><td>${esc(d.name)}<div class="dim">${esc(d.detail)}</div></td>
+    <td>${d.protos.map(p=>`<span class="tag">${esc(p)}</span>`).join('')}</td><td class="num">${d.ping==null?'':fmt1(d.ping)}</td><td>${age(d.age)}</td></tr>`).join('')
+    ||'<tr><td colspan="6" class="empty">Nothing seen yet.</td></tr>';}};
+T['eth/ping']={every:500,
+build(root){root.innerHTML=`<div class="box"><div class="row"><label>IP address<input id="pgDest" placeholder="2.0.0.10" style="width:170px"></label><label>Size, bytes<input id="pgSize" type="number" min="1" max="1024" value="32"></label>
+   <label>Every, seconds<input id="pgInt" type="number" min="0.2" max="60" step="0.1" value="1"></label><button id="pgRun" class="primary">Start ping</button><button id="pgStop">Stop</button></div></div>
+   <div class="tiles" id="pgTiles" style="margin:14px 0"></div><div class="pinghist" id="pgHist"></div>
+   <p class="dim" style="margin-top:12px">Uses the ping built into your operating system, so the shortest interval is 0.2 seconds. This computer always answers pings from other devices unless its firewall blocks them.</p>`;
+  $('#pgRun').onclick=()=>act('ping',{op:'start',dest:$('#pgDest').value,size:+$('#pgSize').value,interval:+$('#pgInt').value});
+  $('#pgStop').onclick=()=>act('ping',{op:'stop'});
+  $('#pgDest').onkeydown=e=>{if(e.key==='Enter')$('#pgRun').click();};},
+async tick(){const p=await api('ping');const t=$('#pgTiles');if(!t)return;
+  if(p.dest&&!$('#pgDest').value&&document.activeElement!==$('#pgDest'))$('#pgDest').value=p.dest;
+  const lost=p.sent-p.recv;const tile=(k,v,w)=>`<div class="tile${w?' warn':''}"><div class="v">${esc(v)}</div><div class="k">${k}</div></div>`;
+  t.innerHTML=tile('state',p.running?'pinging '+p.dest:'stopped')+tile('sent',p.sent)+tile('answered',p.recv)+tile('lost',lost+(p.sent?' ('+Math.round(lost/p.sent*100)+'%)':''),lost>0)
+    +tile('fastest, ms',fmt1(p.min))+tile('average, ms',fmt1(p.avg))+tile('slowest, ms',fmt1(p.max))+(p.note?tile('problem',p.note,true):'');
+  const top=Math.max(1,...p.history.map(h=>h.ms||0));
+  $('#pgHist').innerHTML=p.history.map(h=>h.ms==null?'<i class="lost" title="no answer"></i>':`<i style="height:${Math.max(4,h.ms/top*100)}%" title="${h.ms} ms"></i>`).join('');}};
+T['eth/multicast']={every:1000,
+build(root){root.innerHTML=`<h3 style="margin-top:0">sACN universes arriving</h3><div class="scroll"><table><thead><tr><th>Group address</th><th class="num">Universe</th><th>State</th><th class="num">Packets/s</th><th>Sources</th></tr></thead><tbody id="mcG"></tbody></table></div>
+  <h3>sACN sources and the universes they announce</h3><div class="scroll"><table><thead><tr><th>Source name</th><th>IP address</th><th>Sending now</th><th>Announced (universe discovery)</th><th>Seen</th></tr></thead><tbody id="mcS"></tbody></table></div>
+  <h3>Groups this computer has joined</h3><div id="mcJ" class="dim"></div>
+  <p class="dim" style="margin-top:12px">Joining a group makes the network switch forward that stream here (IGMP). Universes outside the joined range only appear if the switch floods multicast. Change the range in Settings.</p>`;},
+async tick(){const r=await api('multicast');const g=$('#mcG');if(!g)return;S.sacnRange=r.range[0]+'-'+r.range[1];
+  g.innerHTML=r.groups.map(x=>`<tr><td class="mono">${esc(x.group)}</td><td class="num">${x.universe}</td><td><span class="dot ${x.active?'live':'was'}"></span>${x.active?'active':'stopped'}${x.multi?' <span class="tag warn">more than one source</span>':''}</td><td class="num">${x.active?x.fps:''}</td>
+    <td>${x.sources.map(s=>`${esc(s.name||'')} <span class="mono">${esc(s.ip)}</span> <span class="dim">priority ${s.priority}</span>`).join('<br>')}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">No sACN is arriving.</td></tr>';
+  $('#mcS').innerHTML=r.sources.map(s=>`<tr><td>${esc(s.name)}</td><td class="mono">${esc(s.ip)}</td><td class="mono">${esc(s.sending.join(', '))}</td><td class="mono">${esc(s.listed.join(', '))}</td><td>${age(s.age)}</td></tr>`).join('')||'<tr><td colspan="5" class="empty">No sACN source has been heard.</td></tr>';
+  const by={};r.joined.forEach(j=>{(by[j.proto]=by[j.proto]||[]).push(j.group);});
+  $('#mcJ').innerHTML=Object.keys(by).map(k=>`<div><b style="color:var(--text)">${esc(k)}</b> <span class="mono">${by[k].length>6?esc(by[k][0])+' to '+esc(by[k][by[k].length-1])+' ('+by[k].length+' groups)':esc(by[k].join(', '))}</span></div>`).join('');}};
+
+/* ===== Timecode ===== */
+/*LTC-CORE-BEGIN*/
+const LTC_SYNC=[0,0,1,1,1,1,1,1,1,1,1,1,1,1,0,1];
+const LTC_RATES=[{id:'24',name:'24',fps:24,real:24,df:false},{id:'23.976',name:'23.976',fps:24,real:24000/1001,df:false},{id:'25',name:'25',fps:25,real:25,df:false},
+  {id:'29.97',name:'29.97',fps:30,real:30000/1001,df:false},{id:'29.97df',name:'29.97 drop-frame',fps:30,real:30000/1001,df:true},{id:'30',name:'30',fps:30,real:30,df:false},{id:'30df',name:'30 drop-frame',fps:30,real:30,df:true},
+  {id:'47.952',name:'47.952',fps:24,real:24000/1001,df:false,mult:2},{id:'48',name:'48',fps:24,real:24,df:false,mult:2},{id:'50',name:'50',fps:25,real:25,df:false,mult:2},
+  {id:'59.94',name:'59.94',fps:30,real:30000/1001,df:false,mult:2},{id:'59.94df',name:'59.94 drop-frame',fps:30,real:30000/1001,df:true,mult:2},{id:'60',name:'60',fps:30,real:30,df:false,mult:2},
+  {id:'72',name:'72',fps:24,real:24,df:false,mult:3},{id:'96',name:'96',fps:24,real:24,df:false,mult:4},{id:'100',name:'100',fps:25,real:25,df:false,mult:4},
+  {id:'119.88',name:'119.88',fps:30,real:30000/1001,df:false,mult:4},{id:'119.88df',name:'119.88 drop-frame',fps:30,real:30000/1001,df:true,mult:4},{id:'120',name:'120',fps:30,real:30,df:false,mult:4}];
+LTC_RATES.forEach(r=>{r.mult=r.mult||1;});
+/* Picture-rate display: timecode frame f, sub-frame k of mult -> frame number f*mult+k. */
+function hiTc(baseFrames,sub,rate){const t=framesToTc(baseFrames,rate.fps,rate.df);t[3]=t[3]*rate.mult+Math.min(rate.mult-1,Math.max(0,sub));return t;}
+function tcToFrames(h,m,s,f,fps,df){let t=fps*(3600*h+60*m+s)+f;if(df){const mins=60*h+m;t-=2*(mins-Math.floor(mins/10));}return t;}
+function framesToTc(n,fps,df){n=Math.floor(n);if(df){const d=Math.floor(n/17982),mm=n%17982;n+=18*d+(mm>=2?2*Math.floor((mm-2)/1798):0);}
+  return [Math.floor(n/(fps*3600))%24,Math.floor(n/(fps*60))%60,Math.floor(n/fps)%60,n%fps];}
+function tcString(t,df){const p=x=>String(x).padStart(2,'0');return p(t[0])+':'+p(t[1])+':'+p(t[2])+(df?';':':')+p(t[3]);}
+function ltcBits(h,m,s,f,df,is25,user){
+  const b=new Uint8Array(80),put=(pos,val,n)=>{for(let i=0;i<n;i++)b[pos+i]=(val>>i)&1;};
+  put(0,f%10,4);put(8,Math.floor(f/10),2);b[10]=df?1:0;put(16,s%10,4);put(24,Math.floor(s/10),3);
+  put(32,m%10,4);put(40,Math.floor(m/10),3);put(48,h%10,4);put(56,Math.floor(h/10),2);
+  if(user)for(let i=0;i<8;i++)put(4+8*i,user[i]&15,4);
+  for(let i=0;i<16;i++)b[64+i]=LTC_SYNC[i];
+  let ones=0;for(let i=0;i<80;i++)ones+=b[i];if(ones&1)b[is25?59:27]=1;
+  return b;
+}
+/* Render frame number N (counted from the start of the run) into audio samples. state.level carries the wave polarity across frames. */
+function ltcRender(bits,N,spf,state,gain){
+  const a=Math.round(N*spf),e=Math.round((N+1)*spf),out=new Float32Array(e-a),half=spf/160,lv=new Float32Array(160);
+  let L=state.level;
+  for(let i=0;i<80;i++){L=-L;lv[2*i]=L;if(bits[i])L=-L;lv[2*i+1]=L;}
+  state.level=L;
+  for(let n=a;n<e;n++){let k=Math.floor((n-N*spf)/half);if(k<0)k=0;if(k>159)k=159;out[n-a]=lv[k]*gain;}
+  return out;
+}
+function LtcDecoder(sampleRate,onFrame){
+  let last=0,since=0,period=sampleRate/2160,half=false,env=0.01,total=0,lastSync=0;
+  const reg=new Uint8Array(80);let fill=0;
+  function bit(v){
+    reg.copyWithin(0,1);reg[79]=v;if(fill<80)fill++;
+    if(fill<80)return;
+    for(let i=0;i<16;i++)if(reg[64+i]!==LTC_SYNC[i])return;
+    const g=(pos,n)=>{let x=0;for(let i=0;i<n;i++)x|=reg[pos+i]<<i;return x;};
+    const fr={f:g(0,4)+10*g(8,2),s:g(16,4)+10*g(24,3),m:g(32,4)+10*g(40,3),h:g(48,4)+10*g(56,2),df:!!reg[10],user:[]};
+    for(let i=0;i<8;i++)fr.user.push(g(4+8*i,4));
+    fr.samples=lastSync?total-lastSync:0;fr.fps=fr.samples?sampleRate/fr.samples:0;lastSync=total;fill=0;
+    if(fr.f<30&&fr.s<60&&fr.m<60&&fr.h<24)onFrame(fr);
+  }
+  function edge(n){
+    if(n>period*1.7||n<period*0.25){period=clamp(n,sampleRate/2600,sampleRate/1700);half=false;fill=0;return;}
+    if(n<period*0.75){if(half){bit(1);half=false;}else half=true;period=period*0.96+n*2*0.04;}
+    else{half=false;bit(0);period=period*0.96+n*0.04;}
+  }
+  this.level=()=>env;
+  this.feed=function(x){
+    for(let i=0;i<x.length;i++){
+      const v=x[i],a=v<0?-v:v;env=a>env?a:env*0.9995;const thr=env*0.25;
+      since++;total++;
+      const sg=v>thr?1:v<-thr?-1:last;
+      if(sg!==last){if(last!==0)edge(since);since=0;last=sg;}
+    }
+  };
+}
+/*LTC-CORE-END*/
+const LTC={ctx:null,srcs:[],playing:false,rate:LTC_RATES[5],frame:108000,startStr:'01:00:00:00',gain:0.5,timer:0,
+  rx:{on:false,last:null,good:0,jumps:0,prev:null,t:0,fps:0,dec:null,stream:null,node:null}};
+function ltcCtx(){if(!LTC.ctx)LTC.ctx=new (window.AudioContext||window.webkitAudioContext)();if(LTC.ctx.state==='suspended')LTC.ctx.resume();return LTC.ctx;}
+function ltcPlay(){
+  const ctx=ltcCtx();if(LTC.playing)return;LTC.playing=true;
+  const r=LTC.rate,spf=ctx.sampleRate/r.real,st={level:1};let N=0;const f0=LTC.frame;let when=ctx.currentTime+0.12;LTC.t0=when;LTC.f0=f0;
+  const pump=()=>{if(!LTC.playing)return;
+    while(when<ctx.currentTime+0.5){const CH=10,parts=[];let len=0;
+      for(let i=0;i<CH;i++){const tc=framesToTc(f0+N,r.fps,r.df);const s=ltcRender(ltcBits(tc[0],tc[1],tc[2],tc[3],r.df,r.fps===25),N,spf,st,LTC.gain);parts.push(s);len+=s.length;N++;}
+      const buf=ctx.createBuffer(1,len,ctx.sampleRate),ch=buf.getChannelData(0);let o=0;parts.forEach(p=>{ch.set(p,o);o+=p.length;});
+      const src=ctx.createBufferSource();src.buffer=buf;src.connect(ctx.destination);src.start(when);when+=len/ctx.sampleRate;
+      LTC.srcs.push(src);src.onended=()=>{const i=LTC.srcs.indexOf(src);if(i>=0)LTC.srcs.splice(i,1);};}
+    LTC.timer=setTimeout(pump,100);};
+  pump();
+}
+function ltcNow(){if(!LTC.playing)return LTC.frame;const el=Math.max(0,LTC.ctx.currentTime-LTC.t0);return LTC.f0+Math.floor(el*LTC.rate.real);}
+function ltcSub(){if(!LTC.playing)return 0;const x=Math.max(0,LTC.ctx.currentTime-LTC.t0)*LTC.rate.real;return Math.floor((x-Math.floor(x))*LTC.rate.mult);}
+function ltcPause(){if(!LTC.playing)return;LTC.frame=ltcNow();LTC.playing=false;clearTimeout(LTC.timer);LTC.srcs.splice(0).forEach(s=>{try{s.onended=null;s.stop();}catch(e){}});}
+function ltcRewind(){const was=LTC.playing;ltcPause();const p=LTC.startStr.split(/[:;.]/).map(x=>parseInt(x,10)||0);while(p.length<4)p.unshift(0);
+  LTC.frame=tcToFrames(clamp(p[0],0,23),clamp(p[1],0,59),clamp(p[2],0,59),Math.floor(clamp(p[3],0,LTC.rate.fps*LTC.rate.mult-1)/LTC.rate.mult),LTC.rate.fps,LTC.rate.df);
+  LTC.startStr=tcString(hiTc(LTC.frame,0,LTC.rate),LTC.rate.df);const box=$('#ltStart');if(box)box.value=LTC.startStr;if(was)ltcPlay();}
+async function ltcRxStart(deviceId){
+  const rx=LTC.rx;if(rx.on)return;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('This browser will not give this page an audio input. Open the screen on the computer running the app, at http://127.0.0.1');
+  const audio={echoCancellation:false,noiseSuppression:false,autoGainControl:false};if(deviceId)audio.deviceId={exact:deviceId};
+  rx.stream=await navigator.mediaDevices.getUserMedia({audio});
+  const ctx=ltcCtx();rx.src=ctx.createMediaStreamSource(rx.stream);rx.node=ctx.createScriptProcessor(2048,1,1);
+  rx.dec=new LtcDecoder(ctx.sampleRate,fr=>{
+    if(fr.fps>20&&fr.fps<32){rx.fps=rx.fps?rx.fps*0.9+fr.fps*0.1:fr.fps;rx.guess=rx.fps<24.5?24:rx.fps<27?25:30;}
+    const n=rx.guess?tcToFrames(fr.h,fr.m,fr.s,fr.f,rx.guess,fr.df):null;
+    if(n!=null&&rx.prev!=null&&n!==rx.prev+1)rx.jumps++;else rx.good++;
+    rx.prev=n;rx.last=fr;rx.t=performance.now();
+  });
+  rx.node.onaudioprocess=e=>rx.dec.feed(e.inputBuffer.getChannelData(0));
+  const mute=ctx.createGain();mute.gain.value=0;rx.src.connect(rx.node);rx.node.connect(mute);mute.connect(ctx.destination);
+  rx.on=true;rx.good=0;rx.jumps=0;rx.prev=null;rx.guess=0;rx.fps=0;
+}
+function ltcRxStop(){const rx=LTC.rx;if(!rx.on)return;rx.on=false;try{rx.node.disconnect();rx.src.disconnect();}catch(e){}if(rx.stream)rx.stream.getTracks().forEach(t=>t.stop());rx.last=null;}
+
+T['tc/']={every:120,n:0,cfg:false,
+build(root){
+  this.cfg=false;
+  const MULTS=[[1,'as sent, up to 30'],[2,'2x: 48, 50, 59.94, 60'],[3,'3x: 72'],[4,'4x: 96, 100, 119.88, 120']].map(m=>`<option value="${m[0]}">${m[1]}</option>`).join('');
+  root.innerHTML=`<div class="cols2">
+   <div class="box"><h2>LTC in, from an audio input</h2><div id="lrTc" class="bigtc stale">--:--:--:--</div><div id="lrInfo" class="dim" style="min-height:42px"></div>
+     <div class="row"><select id="lrDev" aria-label="Audio input"><option value="">default audio input</option></select><button id="lrGo" class="primary">Start listening</button><button id="lrStop">Stop</button><label>Picture rate<select id="lrMult">${MULTS}</select></label></div></div>
+   <div class="box"><h2>LTC out, to the audio output</h2><div id="ltTc" class="bigtc stale">01:00:00:00</div>
+     <div class="row"><label>Frame rate<select id="ltRate"><optgroup label="Up to 30">${LTC_RATES.filter(r=>r.mult===1).map(r=>`<option value="${r.id}">${r.name}</option>`).join('')}</optgroup><optgroup label="Above 30">${LTC_RATES.filter(r=>r.mult>1).map(r=>`<option value="${r.id}">${r.name} (LTC runs at ${r.real===r.fps?r.fps:(r.real).toFixed(r.fps===24?3:2)})</option>`).join('')}</optgroup></select></label><label>Start at<input id="ltStart" class="mono" value="01:00:00:00" style="width:130px"></label>
+       <label>Level<input id="ltGain" type="range" min="5" max="100" value="50" style="width:110px;padding:0"></label></div>
+     <div class="row" style="margin-top:10px"><button id="ltPlay" class="primary">Play</button><button id="ltPause">Pause</button><button id="ltRew">Rewind</button></div>
+     <p class="dim" style="margin-top:10px">Comes out of this computer's default audio output. Feed it from the headphone socket into the timecode input, and turn system sounds off first.</p></div>
+   <div class="box"><h2>Art-Net timecode in</h2><div id="arTc" class="bigtc stale">--:--:--:--</div><div id="arInfo" class="dim" style="min-height:42px"></div><div class="row"><button id="arReset" class="ghost">Reset counters</button><label>Picture rate<select id="arMult">${MULTS}</select></label></div></div>
+   <div class="box"><h2>Art-Net timecode out</h2><div id="atTc" class="bigtc stale">01:00:00:00</div>
+     <div class="row"><label>Format<select id="atType"></select></label><label>Start at<input id="atStart" class="mono" style="width:130px"></label><label>Send to<input id="atDest" placeholder="broadcast" style="width:150px"></label></div>
+     <div class="row" style="margin-top:10px"><button id="atPlay" class="primary">Play</button><button id="atPause">Pause</button><button id="atRew">Rewind</button></div></div></div>
+   <p class="dim" style="margin-top:14px;max-width:92ch">Above 30 frames a second, timecode on the wire still counts at 24, 25, 29.97 or 30, and each timecode frame covers 2, 3 or 4 picture frames. That is how SMPTE timecode works at these rates, so consoles and media servers lock to it as usual. The readouts here show the picture-rate frame count (00 to 59 at 60), and Start at is typed at the picture rate.</p>`;
+  $('#lrMult').value=LTC.rx.mult||1;$('#arMult').value=S.arMult||1;
+  $('#lrMult').onchange=e=>{LTC.rx.mult=+e.target.value;};$('#arMult').onchange=e=>{S.arMult=+e.target.value;};
+  $('#ltRate').value=LTC.rate.id;$('#ltStart').value=LTC.startStr;$('#ltGain').value=LTC.gain*100;
+  $('#ltRate').onchange=e=>{LTC.rate=LTC_RATES.find(r=>r.id===e.target.value);ltcRewind();};
+  $('#ltStart').onchange=e=>{LTC.startStr=e.target.value;ltcRewind();};
+  $('#ltGain').oninput=e=>{LTC.gain=e.target.value/100;};
+  $('#ltPlay').onclick=()=>{try{ltcPlay();}catch(e){toast(e.message,true);}};$('#ltPause').onclick=ltcPause;$('#ltRew').onclick=ltcRewind;
+  $('#lrGo').onclick=async()=>{try{await ltcRxStart($('#lrDev').value);const devs=await navigator.mediaDevices.enumerateDevices();const cur=$('#lrDev').value;
+      $('#lrDev').innerHTML='<option value="">default audio input</option>'+devs.filter(d=>d.kind==='audioinput'&&d.deviceId!=='default').map(d=>`<option value="${esc(d.deviceId)}">${esc(d.label||'audio input')}</option>`).join('');$('#lrDev').value=cur;}
+    catch(e){toast(e.name==='NotAllowedError'?'The browser was not allowed to use an audio input. Allow the microphone for this page and try again.':e.message,true);}};
+  $('#lrStop').onclick=ltcRxStop;
+  $('#lrDev').onchange=async e=>{if(LTC.rx.on){ltcRxStop();try{await ltcRxStart(e.target.value);}catch(err){toast(err.message,true);}}};
+  const cfg=async()=>{const [type,mult]=$('#atType').value.split('|').map(Number);const r=await act('tc',{op:'config',type,mult,start:$('#atStart').value,dest:$('#atDest').value});if(r)$('#atStart').value=r.tx.start;};
+  $('#atType').onchange=cfg;$('#atStart').onchange=cfg;$('#atDest').onchange=cfg;
+  $('#atPlay').onclick=()=>act('tc',{op:'play'});$('#atPause').onclick=()=>act('tc',{op:'pause'});$('#atRew').onclick=()=>act('tc',{op:'rewind'});
+  $('#arReset').onclick=()=>act('tc',{op:'rx_reset'});
+},
+async tick(){
+  const lt=$('#ltTc');if(!lt)return;
+  lt.textContent=tcString(hiTc(ltcNow(),ltcSub(),LTC.rate),LTC.rate.df);lt.className='bigtc '+(LTC.playing?'live':'stale');
+  const rx=LTC.rx,lr=$('#lrTc');
+  const rm=rx.mult||1;
+  if(rx.on&&rx.last&&performance.now()-rx.t<400){
+    const sub=rx.fps?clamp(Math.floor((performance.now()-rx.t)*rx.fps/1000*rm),0,rm-1):0;
+    lr.textContent=tcString([rx.last.h,rx.last.m,rx.last.s,rx.last.f*rm+sub],rx.last.df);lr.className='bigtc live';
+    const ub=rx.last.user.slice().reverse().map(x=>x.toString(16).toUpperCase()).join('');
+    $('#lrInfo').innerHTML=`${(rx.fps*rm).toFixed(2)} frames a second${rm>1?' (LTC arriving at '+rx.fps.toFixed(2)+')':''}${rx.last.df?', drop-frame':''}, user bits ${esc(ub)}<br>${rx.good.toLocaleString()} good frames, ${rx.jumps} jumps`;}
+  else{lr.className='bigtc stale';$('#lrInfo').textContent=rx.on?(rx.dec&&rx.dec.level()>0.02?'Audio is arriving but it does not decode as timecode.':'Listening. No signal on this input yet.'):'Not listening.';}
+  if(this.n++%3)return;
+  const am=S.arMult||1;const r=await api('tc?rxmult='+am);if(!$('#arTc'))return;
+  const ar=$('#arTc'),live=r.rx.age!=null&&r.rx.age<0.5;ar.textContent=r.rx.count?r.rx.tc:'--:--:--:--';ar.className='bigtc '+(live?'live':'stale');
+  $('#arInfo').innerHTML=r.rx.count?`${esc(r.rx.type)} from <span class="mono">${esc(r.rx.ip)}</span>, ${live?(r.rx.fps*am)+' frames a second'+(am>1?' (arriving at '+r.rx.fps+')':''):'stopped '+age(r.rx.age)}<br>${r.rx.count.toLocaleString()} frames, ${r.rx.jumps} jumps`:'No Art-Net timecode has arrived.';
+  const at=$('#atTc');at.textContent=r.tx.tc;at.className='bigtc '+(r.tx.running?'live':'stale');
+  if(!this.cfg){this.cfg=true;
+    const combos=[[0,2],[1,2],[2,2],[3,2],[0,3],[0,4],[1,4],[2,4],[3,4]];
+    const hi=(t,m)=>(t.df?(29.97*m).toFixed(2)+' drop-frame':String(t.fps*m))+' (sent as '+t.name+')';
+    $('#atType').innerHTML='<optgroup label="Up to 30">'+r.types.map(t=>`<option value="${t.id}|1">${esc(t.name)}</option>`).join('')+'</optgroup><optgroup label="Above 30">'
+      +combos.map(c=>`<option value="${c[0]}|${c[1]}">${esc(hi(r.types[c[0]],c[1]))}</option>`).join('')+'</optgroup>';
+    $('#atType').value=r.tx.type+'|'+r.tx.mult;$('#atStart').value=r.tx.start;$('#atDest').value=r.tx.dest;$('#atDest').placeholder='broadcast '+r.bcast;}
+}};
+
+/* ===== Hardware tests ===== */
+T['hw/']={every:0,
+build(root){root.innerHTML=`<div style="max-width:860px"><h2>What needs test hardware on the cable</h2>
+  <p>A laptop sees network packets, not voltages or wires. These jobs from a handheld tester cannot be done in software, so this app does not pretend to do them.</p>
+  <table><thead><tr><th>Test</th><th>Why software cannot do it</th><th>What to use</th></tr></thead><tbody>
+  <tr><td>5-pin XLR cable test (pin to pin, bandwidth)</td><td>Needs both ends of the cable on a test circuit.</td><td>A DMX cable tester, or a handheld tester with DMX in and out ports.</td></tr>
+  <tr><td>PoE test (voltage on each pair, 802.3af / at class)</td><td>A network card never exposes the power pairs.</td><td>An inline PoE tester.</td></tr>
+  <tr><td>DMX scope, break and mark-after-break lengths</td><td>USB DMX interfaces hand over finished frames with no timing.</td><td>An oscilloscope or a tester with a DMX scope. The Timing page here covers packet timing on the network.</td></tr>
+  <tr><td>Link speed, duplex, dropped frames, LLDP switch port name</td><td>These live in the network card driver and switch; this app runs above them.</td><td>Your operating system's adapter status, the switch's own page, or a packet capture tool for LLDP.</td></tr>
+  <tr><td>Seeing traffic between two other devices</td><td>A switch only delivers broadcast, joined multicast and your own traffic.</td><td>A mirrored switch port with a packet capture tool.</td></tr>
+  <tr><td>Firmware upload to fixtures over DMX</td><td>Vendor specific.</td><td>The manufacturer's uploader.</td></tr></tbody></table>
+  <h3>What the USB DMX option adds</h3><p>With an Enttec DMX USB Pro compatible interface this app can send a universe down a real DMX line and read one coming in, which also makes it an Ethernet to DMX gateway in both directions. Set it up in Settings.</p></div>`;},
+tick(){}};
+
+/* ===== Settings ===== */
+T['set/']={every:0,
+build(root){root.innerHTML='<div class="empty">Loading.</div>';this.load();},
+async load(r){
+  r=r||await api('settings');if(cur!==this)return;const root=$('#main');const s=r.settings,u=r.usb;S.sacnRange=s.sacn_from+'-'+s.sacn_to;
+  root.innerHTML=`<div class="cols2"><div class="box"><h2>Network</h2><div class="form">
+     <label for="stIf">Network adapter</label><div class="row"><select id="stIf">${r.interfaces.map(f=>`<option value="${esc(f.ip)}"${f.ip===s.iface_ip?' selected':''}>${esc(f.ip)}  /${f.prefix}  ${esc(f.name)}</option>`).join('')}</select><button id="stIfR" class="ghost">Look again</button></div>
+     <label for="stRate">Send rate, packets a second</label><input id="stRate" data-k="net_rate" type="number" min="1" max="60" value="${s.net_rate}">
+     <label for="stSf">Listen for sACN universes</label><div class="row"><input id="stSf" data-k="sacn_from" type="number" min="1" max="63999" value="${s.sacn_from}"><span class="dim">to</span><input data-k="sacn_to" type="number" min="1" max="63999" value="${s.sacn_to}" aria-label="Last sACN universe"></div>
+     <label for="stName">Name shown to sACN receivers</label><input id="stName" data-k="source_name" value="${esc(s.source_name)}">
+     <label for="stOwn">Show this app's own output in Receive</label><input id="stOwn" data-k="show_own" type="checkbox"${s.show_own?' checked':''}>
+     <label for="stPr">Answer Art-Net polls</label><input id="stPr" data-k="poll_reply" type="checkbox"${s.poll_reply?' checked':''}>
+     <label for="stAf">Art-Net universes to ask for</label><div class="row"><input id="stAf" data-k="art_sub_from" type="number" min="0" max="32767" value="${s.art_sub_from}"><span class="dim">to</span><input data-k="art_sub_to" type="number" min="0" max="32767" value="${s.art_sub_to}" aria-label="Last Art-Net universe"></div>
+     <label for="stWp">Extra UDP ports to watch</label><input id="stWp" data-k="watch_ports" value="${esc((s.watch_ports||[]).join(', '))}" placeholder="for example 7000, 8010">
+    </div><p class="dim" style="margin-top:12px">Consoles that send Art-Net by unicast only send to nodes that answer their polls. Switch on Answer Art-Net polls and this app announces itself as a node for the universes above, so the console includes it.</p></div>
+   <div><div class="box"><h2>USB DMX interface</h2>${u.have_serial?`
+     <div class="form"><label for="usPort">Port</label><div class="row"><select id="usPort">${r.usb_ports.map(p=>`<option value="${esc(p.port)}"${p.port===u.port?' selected':''}>${esc(p.port)}  ${esc(p.desc)}</option>`).join('')||'<option value="">no serial ports found</option>'}</select><button id="usR" class="ghost">Look again</button></div>
+      <label for="usDrv">Type</label><select id="usDrv"><option value="pro"${u.driver==='pro'?' selected':''}>Enttec DMX USB Pro compatible</option><option value="open"${u.driver==='open'?' selected':''}>Open DMX / FTDI cable (send only)</option></select>
+      <label for="usMode">Direction</label><select id="usMode"><option value="out"${u.mode==='out'?' selected':''}>Send DMX</option><option value="in"${u.mode==='in'?' selected':''}>Receive DMX</option></select>
+      <label for="usRate">DMX frames a second</label><input id="usRate" data-k="usb_rate" type="number" min="1" max="44" value="${s.usb_rate}"></div>
+     <div class="row" style="margin-top:12px"><button id="usOpen" class="primary">${u.open?'Reopen':'Open interface'}</button><button id="usClose"${u.open?'':' disabled'}>Close</button><span><span class="dot ${u.open?'live':u.error?'bad':''}"></span>${u.open?'open on '+esc(u.port)+(u.mode==='in'?', receiving':', ready to send'):esc(u.error||'closed')}</span></div>
+     <p class="dim" style="margin-top:12px">To send, open the interface here and add a USB DMX output on the Transmit page. Received DMX appears on the Receive page as DMX in.</p>`
+     :`<p>USB DMX needs one extra Python package. Close this app, run <span class="mono">pip install pyserial</span> in a command prompt, and start it again.</p>`}</div>
+   <div class="box"><h2>About</h2><dl class="kv"><dt>Version</dt><dd>${esc(r.version)}</dd><dt>Python</dt><dd>${esc(r.python)} on ${esc(r.system)}</dd><dt>Settings and recordings</dt><dd style="word-break:break-all">${esc(r.data_dir)}</dd></dl>
+     <div class="row" style="margin-top:12px"><button id="stQuit" class="danger">Stop outputs and quit the app</button></div></div></div></div>`;
+  const send=async b=>{const x=await act('settings',b,'Saved');if(x)this.load(x);};
+  root.onchange=e=>{const k=e.target.dataset.k;if(k)send({[k]:e.target.type==='checkbox'?e.target.checked:e.target.value});};
+  $('#stIf').onchange=e=>send({iface_ip:e.target.value});
+  $('#stIfR').onclick=()=>send({refresh_interfaces:true});
+  $('#stQuit').onclick=async()=>{if(confirm('Stop every output and close ShowNet Tester?')){await act('quit',{});document.body.innerHTML='<div class="empty" style="padding:40px">ShowNet Tester has stopped. You can close this tab.</div>';}};
+  if(u.have_serial){$('#usR').onclick=()=>this.load();
+    $('#usOpen').onclick=async()=>{const x=await act('usb',{op:'open',port:$('#usPort').value,driver:$('#usDrv').value,mode:$('#usMode').value});if(x){if(x.usb.error)toast(x.usb.error,true);this.load();}};
+    $('#usClose').onclick=async()=>{await act('usb',{op:'close'});this.load();};}
+},
+tick(){}};
+
+/* ---------- shell ---------- */
+let cur=null,timer=0,gen=0;
+function tabKey(){return S.sec+'/'+(SUBS[S.sec]?S.tab[S.sec]:'');}
+function show(){
+  gen++;clearTimeout(timer);if(cur&&cur.leave)cur.leave();
+  $('#rail').innerHTML=SECTIONS.map(s=>`<button data-sec="${s[0]}" class="${s[0]===S.sec?'sel':''}"${s[0]===S.sec?' aria-current="page"':''}>${s[1]}</button>`).join('');
+  $('#subtabs').innerHTML=(SUBS[S.sec]||[]).map(t=>`<button role="tab" data-tab="${t[0]}" class="${t[0]===S.tab[S.sec]?'sel':''}" aria-selected="${t[0]===S.tab[S.sec]}">${t[1]}</button>`).join('');
+  cur=T[tabKey()];const root=$('#main');root.onclick=root.onchange=null;root.innerHTML='';cur.build(root);
+  try{history.replaceState(null,'','#'+tabKey());}catch(e){}
+  loop(gen);
+}
+async function loop(g){
+  if(g!==gen)return;
+  try{await cur.tick();}catch(e){}
+  if(g===gen&&cur.every)timer=setTimeout(()=>loop(g),cur.every);
+}
+$('#rail').onclick=e=>{const s=e.target.dataset.sec;if(s){S.sec=s;show();}};
+$('#subtabs').onclick=e=>{const t=e.target.dataset.tab;if(t){S.tab[S.sec]=t;show();}};
+$('#stopAll').onclick=async()=>{await act('tx_all',{enabled:false});await act('tc',{op:'pause'});ltcPause();toast('Every output is off');if(T['dmx/transmit'])T['dmx/transmit'].sig='';};
+
+async function statusTick(){
+  try{
+    const s=await api('status');S.status=s;
+    $('#demoBadge').style.display=s.demo?'inline-block':'none';
+    const lamp=(name,on,c,extra)=>`<span class="lamp${on?' live':''}" style="--c:var(${c})"><i></i>${name}${extra?' '+extra:''}</span>`;
+    $('#lamps').innerHTML=lamp('Art-Net in',s.rx.artnet>0,'--art',s.rx.artnet||'')+lamp('sACN in',s.rx.sacn>0,'--sacn',s.rx.sacn||'')+lamp('DMX in',s.rx.dmx>0,'--dmx')
+      +lamp('Art-Net out',s.tx.artnet,'--art')+lamp('sACN out',s.tx.sacn,'--sacn')+lamp('DMX out',s.tx.dmx,'--dmx')+lamp('Timecode out',s.tx.tc||LTC.playing,'--ok');
+    $('#stopAll').classList.toggle('show',s.tx.artnet||s.tx.sacn||s.tx.dmx||s.tx.tc||LTC.playing);
+    $('#netinfo').innerHTML=`<b>${esc(s.iface.ip)}</b> /${s.iface.prefix}<br>in ${fmt1(s.rates.rx_kbps)}, out ${fmt1(s.rates.tx_kbps)} kbit/s`;
+    const b=$('#banner');b.style.display=s.errors.length?'block':'none';b.innerHTML=s.errors.map(e=>`<div>${esc(e)}</div>`).join('');
+  }catch(e){const b=$('#banner');b.style.display='block';b.textContent='ShowNet Tester is not answering. If you closed its window, start it again and reload this page.';}
+  setTimeout(statusTick,1000);
+}
+(function start(){
+  const h=location.hash.slice(1).split('/');if(h[0]&&SECTIONS.some(s=>s[0]===h[0])){S.sec=h[0];if(SUBS[h[0]]&&SUBS[h[0]].some(t=>t[0]===h[1]))S.tab[h[0]]=h[1];}
+  show();statusTick();api('settings').then(r=>{S.sacnRange=r.settings.sacn_from+'-'+r.settings.sacn_to;}).catch(()=>{});
+})();
+</script>
+</body>
+</html>
