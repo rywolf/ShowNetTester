@@ -42,10 +42,31 @@ The demo runs a simulated console, a 4-port Art-Net node, three RDM fixtures and
 | Scenes, FX, recorder | 12 saved scenes, an FX engine with tap tempo and ready-made checks (channel walk, RGB chase), record a universe and loop it |
 | Timing | Packet rate, gaps, jitter, sequence errors, and a warning when two sources send the same universe |
 | RDM | Discovery through an Art-Net node, device info, start address, personality, label, identify, sensors, raw GET and SET, and a log of all RDM traffic |
-| Ethernet | Protocol detector (Art-Net, sACN, MA-Net, HogNet, CITP, PSN, Dante, PTP and more), packet list, device list with Art-Net node scan and ping sweep, ping, multicast streams and sACN universe discovery |
+| Ethernet | Protocol detector (Art-Net, sACN, MA-Net, HogNet, CITP, PSN, Dante, PTP, video, LED and laser gear and more), packet list, device list with Art-Net node scan and ping sweep, ping, multicast streams and sACN universe discovery |
 | Timecode | LTC in and out through the sound card, Art-Net timecode in and out |
 
 Every output starts switched off, and a red **Stop all outputs** button is on screen whenever anything is sending.
+
+### Video, LED and laser gear
+
+The Protocols page listens for these. "Signature" means the packet itself is checked; "port only" means anything else on that port would look the same.
+
+| Entry | Listens on | Recognized by | Source |
+|---|---|---|---|
+| Barco, Christie | mDNS (5353) and AMX beacons (9131) | the brand name in the announcement. Barco Pulse projectors announce themselves with Avahi and Christie Conductor finds projectors with Bonjour, but neither document gives the exact name, so a device that leaves the brand out is missed | [Barco](https://www.barco.com/manuals/R5916611/din3lcplb2ab.html), [Christie](https://www.christiedigital.com/globalassets/resources/public/020-103241-07-Christie-LIT-MAN-USR-Christie-Conductor.pdf) |
+| Christie Spyder | UDP 11116; UDP 11118 on 239.192.25.25 | signature; port only for 11118 | [Christie](https://www.manualslib.com/manual/2088615/Christie-Spyder-X80.html?page=8); 11118 from the open-source [SpyderClientLibrary](https://github.com/dsmithson/SpyderClientLibrary) |
+| PJLink | UDP 4352 | signature | [PJLink class 2](https://pjlink.jbmia.or.jp/english/data_cl2/PJLink_5-1.pdf) |
+| Epson ESC/VP.net | UDP 3629 | signature | [Epson protocol document](https://support.atlona.com/hc/en-us/article_attachments/360074216753) |
+| Sony projector | UDP 53862 | signature | [Sony SDAP](https://www.manualsdir.com/manuals/444858/sony-vpl-vw100.html?page=10) |
+| NovaStar LED | UDP 3800 | signature | [NovaStar control protocol](https://www.ezledvisual.com/storage/file/20240926/1727345680305657.pdf) |
+| WATCHOUT 7 | UDP 3011, 3012 on 239.2.2.2 | port only | [Dataton](https://docs.dataton.com/guide/watchout/network-setup/firewall-configuration.html) |
+| AMX beacon | UDP 9131 on 239.255.250.250 | signature | [Optoma](https://www.manualslib.com/manual/550957/Optoma-Eh501.html?page=80), [Global Cache](https://www.globalcache.com/files/releases/flex-16/API-Flex_TCP_1.6.pdf) |
+| Pangolin BEYOND | UDP 16062 | port only | [Pangolin](https://wiki.pangolin.com/doku.php?id=beyond%3Apackage-sender) |
+| Pangolin FB4 (unconfirmed) | UDP 9022 | port only | one [user report](https://forums.pangolin.com/threads/changing-default-port-number-from-9022.29233/). Pangolin calls the protocol proprietary and does not publish it |
+| IDN laser (ILDA) | UDP 7255 | port and command byte | [ILDA](https://www.ilda.com/resources/StandardsDocs/IDN-Hello-2022-03-27-draft.pdf) |
+| Ether Dream laser | UDP 7654 | port and packet length | [protocol source](https://docs.rs/crate/ether-dream/0.2.5/source/src/protocol.rs) |
+
+An FB4 run from a lighting console in Art-Net mode shows up as Art-Net. Barco and Christie projector commands and Barco Event Master control use TCP straight between two devices, which this app cannot see.
 
 ### Timecode above 30 fps
 
@@ -85,8 +106,8 @@ A laptop sees packets, not voltages or wires. These need test hardware on the ca
 
 Version 1.1. Honest state of testing:
 
-- **Tested:** Art-Net and sACN send and receive over real UDP on Linux, including multicast across a wide universe range; the RDM flow against the simulated node; the LTC encoder and decoder at every frame rate; every screen in Chrome.
-- **Not yet proven:** real nodes, consoles and RDM fixtures; a USB DMX interface; LTC through a real sound card; Windows and macOS (their system-specific parts were checked against sample output only).
+- **Tested:** Art-Net and sACN send and receive over real UDP on Linux, including multicast across a wide universe range; the RDM flow against the simulated node; the LTC encoder and decoder at every frame rate; every screen in Chrome; the video, LED and laser detectors against packets built from the documents above.
+- **Not yet proven:** real nodes, consoles and RDM fixtures; real projectors, LED processors and laser gear; a USB DMX interface; LTC through a real sound card; Windows and macOS (their system-specific parts were checked against sample output only).
 
 Bug reports from real rigs are the most useful thing you can send.
 

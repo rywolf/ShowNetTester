@@ -69,6 +69,26 @@ t=post("tc",{"op":"pause"}); check("tc tx DF rolls past hour skipping frames", t
 # --- ethernet
 d=get("detector"); check("detector", d["protocols"][0]["state"]=="active")
 p=get("packets?since=0"); check("packets", len(p["packets"])>50 and p["packets"][-1][2] in ("Art-Net","sACN"))
+# video, LED and laser detectors: packets built from the published formats, then look-alikes on the same ports
+tx=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); tx.setsockopt(socket.IPPROTO_IP,socket.IP_MULTICAST_IF,socket.inet_aton("127.0.0.1"))
+def send(port,data,ip="127.0.0.1"): tx.sendto(data,(ip,port))
+def dets(): time.sleep(0.5); return {x["name"]:x for x in get("detector")["protocols"]}
+amx=lambda make: b"AMXB<-UUID=001122334455><-SDKClass=VideoProjector><-Make="+make+b"><-Model=X1>"
+mdns=lambda flags,name: b"\0\0"+flags+b"\0\0\0\1\0\0\0\0"+bytes([len(name)])+name+b"\5local\0"
+new=["Barco","Christie","Christie Spyder","PJLink","Epson ESC/VP.net","Sony projector","NovaStar LED","WATCHOUT 7","AMX beacon","Pangolin BEYOND","Pangolin FB4 (unconfirmed)","IDN laser (ILDA)","Ether Dream laser"]
+d0=dets(); check("video/laser entries listed, quiet at start", all(n in d0 and d0[n]["packets"]==0 for n in new), [n for n in new if n not in d0 or d0[n]["packets"]])
+check("video/laser ports all open", not [n for n in new if "in use" in d0[n]["note"] or "cannot listen" in d0[n]["note"]], [(n,d0[n]["note"]) for n in new])
+for port,junk in [(11116,b"hello"),(4352,b"%1POWR ?\r"),(3629,b"ESC/VP21"+bytes(8)),(53862,b"DA\x01\x0b"+bytes(46)),(3800,b"hello"),(9131,b"hello"),(7255,b"\xff\0\0\0"),(7654,bytes(35)),(5353,mdns(b"\x84\0",b"barcode-printer")),(5353,mdns(b"\x84\0",b"Christies-MacBook")),(5353,mdns(b"\0\0",b"barco"))]: send(port,junk)
+d1=dets(); check("look-alikes are not counted", all(d1[n]["packets"]==0 for n in new), [(n,d1[n]["packets"]) for n in new if d1[n]["packets"]])
+for port,pkt in [(9131,amx(b"Barco")),(9131,amx(b"Christie")),(11116,b"spyder\0\0\0\0rsc 0 1 r"),(4352,b"%2SRCH\r"),(3629,b"ESC/VP.net\x10\x01"+bytes(4)),(53862,b"DA\x01\x0aSONY"+b"VPL-FHZ85".ljust(12,b"\0")+bytes(30)),(3800,b"rqProMI:"),(3011,b"x"),(16062,b"x"),(9022,b"x"),(7255,b"\x10\0\0\0"),(7654,bytes(36))]: send(port,pkt)
+send(11118,b"x","239.192.25.25"); send(3012,b"x","239.2.2.2")
+d2=dets(); want=dict.fromkeys(new,1); want.update({"Christie Spyder":2,"WATCHOUT 7":2,"AMX beacon":2})
+check("video/laser packets recognized, multicast too", all(d2[n]["packets"]==want[n] for n in new), [(n,d2[n]["packets"]) for n in new if d2[n]["packets"]!=want[n]])
+if "in use" not in d2["mDNS"]["note"]:
+    send(5353,mdns(b"\x84\0",b"Barco-F80")); send(5353,mdns(b"\x84\0",b"christie-m4k")); d3=dets()
+    check("brand in mDNS answer", d3["Barco"]["packets"]==2 and d3["Christie"]["packets"]==2)
+send(53862,b"DA\x01\x0aSONY"+b"VPL-FHZ85".ljust(12,b"\0")+bytes(30)); send(9131,amx(b"Barco")); time.sleep(0.2)   # read soon: the list returns the newest 200
+info=[r[7] for r in get("packets?since=0")["packets"]]; check("packet list names the projector", "VPL-FHZ85" in info and "Barco X1" in info)
 n=get("net"); check("net", n["groups"]>=17 and n["counters"]["rx_packets"]>100, n["groups"])
 r=post("ping",{"op":"start","dest":"127.0.0.1","interval":0.2}); time.sleep(1.2); r=post("ping",{"op":"stop"}); print("ping:", r["sent"], r["recv"], r["note"])
 r=post("ping",{"op":"start","dest":"127.0.0.1; rm -rf /"}); check("ping rejects junk", "error" in r, r)

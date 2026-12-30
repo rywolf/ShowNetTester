@@ -661,6 +661,7 @@ class Engine:
             p = to_int(p)
             if 1 <= p <= 65535:
                 entries.append(("UDP %d" % p, [p], [], "your watch list"))
+        covered = {}
         for name, ports, groups, note in entries:
             self._det_entry(name, note)["note"] = note
             for port in ports:
@@ -669,7 +670,14 @@ class Engine:
                 if port < 1024 and not IS_WIN and hasattr(os, "geteuid") and os.geteuid() != 0:
                     self.det[name]["note"] = "needs administrator rights on this system"
                     continue
+                if port in covered:
+                    self.det[name]["note"] = "already covered by %s" % covered[port]
+                    continue
+                covered[port] = name
                 listen("det", name, port, groups)
+        if not any(meta == "mDNS" for _, meta, _ in (k.data for k in self.sel.get_map().values())):
+            for v in VENDOR_NAMES:                         # say so, or "not detected" would mislead
+                self.det[v]["note"] += "; mDNS cannot be read here, so AMX only"
         if problems:
             self.errors["listen"] = "Could not listen for: " + "; ".join(problems[:6])
         else:
@@ -865,7 +873,18 @@ class Engine:
                 self._log_packet("UDP %d" % port, addr, port, len(d), "")
                 return
             info = d.split(b"\0")[0][:60].decode("latin-1", "replace")
+        elif name in SIGNATURES:
+            info = SIGNATURES[name](d, port)
+            if info is None:
+                self._log_packet("UDP %d" % port, addr, port, len(d), "not " + name)
+                return
+            if name == "AMX beacon":
+                self._vendor_hits(info.encode("latin-1", "replace"), ip, len(d))
         elif name == "mDNS":
+            if len(d) > 12 and d[2] & 0x80:              # answers only: a query just names what it looks for
+                found = self._vendor_hits(d, ip, len(d))
+                if found:
+                    info = found + " announcement"
             if b"_ndi" in d:
                 self._det_entry("NDI", "seen in mDNS announcements")
                 self._hit("NDI", ip, len(d))
@@ -875,6 +894,12 @@ class Engine:
                 info = "Dante announcement"
         self._hit(name, ip, len(d))
         self._log_packet(name, addr, port, len(d), info)
+
+    def _vendor_hits(self, d, ip, n):
+        found = [v for v, rx in VENDOR_NAMES.items() if rx.search(d)]
+        for v in found:
+            self._hit(v, ip, n)
+        return ", ".join(found)
 
     def on_usb_dmx(self, levels):
         st = self._stream("dmx", 0)

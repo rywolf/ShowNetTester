@@ -89,9 +89,96 @@ DETECT = [
     ("KiNET", [6038], [], "matched by port only"),
     ("Dante", [8700, 8702, 8708], ["224.0.0.230", "224.0.0.231", "224.0.0.232", "224.0.0.233"],
      "control and monitoring traffic"),
+    # Video, projection and LED.  Names with no port are recognized inside another entry's packets.
+    ("Barco", [], [], "a device whose mDNS or AMX announcement says Barco"),
+    ("Christie", [], [], "a device whose mDNS or AMX announcement says Christie"),
+    ("Christie Spyder", [11116, 11118], ["239.192.25.25"],
+     "commands by their header, status events by port only"),
+    ("PJLink", [4352], [], "projector search and status notices, any brand"),
+    ("Epson ESC/VP.net", [3629], [], "projector search; the sender can be the control computer"),
+    ("Sony projector", [53862], [], "SDAP announcement about every 30 s, if switched on in the projector"),
+    ("NovaStar LED", [3800], [], "controller search; the sender is usually the control computer"),
+    ("WATCHOUT 7", [3011, 3012], ["239.2.2.2"], "node discovery, matched by port only"),
+    ("AMX beacon", [9131], ["239.255.250.250"], "projectors and other AV gear announcing make and model"),
+    # Laser
+    ("Pangolin BEYOND", [16062], [], "remote commands on the usual port, matched by port only"),
+    ("Pangolin FB4 (unconfirmed)", [9022], [],
+     "port from one user report, not from Pangolin; matched by port only"),
+    ("IDN laser (ILDA)", [7255], [], "ILDA Digital Network"),
+    ("Ether Dream laser", [7654], [], "status broadcast, matched by port and packet length"),
     ("PTP clock", [319, 320], ["224.0.1.129"], "Dante / AES67 / ST 2110 clocking"),
     ("mDNS", [5353], ["224.0.0.251"], "NDI, Dante and others announce here"),
 ]
+
+# Brands recognized by name inside mDNS answers and AMX beacons.
+VENDOR_NAMES = {                       # "barcode" and "Christie's laptop" are not the brands
+    "Barco": re.compile(rb"(?<![a-z])barco(?!de)", re.I),
+    "Christie": re.compile(rb"(?<![a-z])christie(?!'?s)", re.I),
+}
+PJLINK_NOTICES = {b"SRCH": "search for projectors", b"ACKN": "projector answering a search",
+                  b"LKUP": "projector connected", b"ERST": "error status", b"POWR": "power status",
+                  b"INPT": "input changed"}
+IDN_COMMANDS = {0x08: "ping request", 0x09: "ping response", 0x0C: "client group request",
+                0x0D: "client group response", 0x10: "scan request", 0x11: "scan response",
+                0x12: "service map request", 0x13: "service map response",
+                0x20: "service parameters request", 0x21: "service parameters response",
+                0x22: "unit parameters request", 0x23: "unit parameters response",
+                0x28: "link parameters request", 0x29: "link parameters response",
+                0x40: "laser data", 0x41: "laser data, acknowledge asked", 0x44: "close",
+                0x45: "close, acknowledge asked", 0x46: "abort", 0x47: "acknowledge"}
+
+
+def _text(b):
+    return "".join(c if c.isprintable() else " " for c in b.decode("latin-1")).strip()
+
+
+def _sig_spyder(d, port):
+    if port == 11118:
+        return "status event"
+    return "command " + _text(d[10:50]) if d[:10] == b"spyder\0\0\0\0" else None
+
+
+def _sig_pjlink(d, port):
+    return PJLINK_NOTICES.get(d[2:6]) if d[:2] == b"%2" else None
+
+
+def _sig_epson(d, port):
+    if len(d) < 16 or d[:10] != b"ESC/VP.net":
+        return None
+    return {1: "HELLO (search)", 2: "PASSWORD", 3: "CONNECT"}.get(d[11], "type %d" % d[11])
+
+
+def _sig_sony(d, port):
+    # "DA", version 1, category 0x0A (projector), community (4), product name (12), serial (4), ...
+    return _text(d[8:20].split(b"\0")[0]) if len(d) >= 24 and d[:4] == b"DA\x01\x0a" else None
+
+
+def _sig_novastar(d, port):
+    return {b"rqProMI:": "search for controllers", b"rpProMI:": "controller answering"}.get(d[:8])
+
+
+def _sig_amx(d, port):
+    if d[:4] != b"AMXB":
+        return None
+    f = {k.lower(): v for k, v in re.findall(rb"<-?([\w-]+)=([^>]*)>", d)}
+    return _text(b" ".join(f[k] for k in (b"make", b"model") if k in f))[:60]
+
+
+def _sig_idn(d, port):
+    return IDN_COMMANDS.get(d[0]) if len(d) >= 4 else None
+
+
+def _sig_etherdream(d, port):
+    return "DAC status" if len(d) == 36 else None
+
+
+# Where a protocol has a recognizable packet, the port alone is not enough: each function
+# returns a short description, or None when the packet is something else on the same port.
+SIGNATURES = {
+    "Christie Spyder": _sig_spyder, "PJLink": _sig_pjlink, "Epson ESC/VP.net": _sig_epson,
+    "Sony projector": _sig_sony, "NovaStar LED": _sig_novastar, "AMX beacon": _sig_amx,
+    "IDN laser (ILDA)": _sig_idn, "Ether Dream laser": _sig_etherdream,
+}
 
 RDM_PIDS = {
     0x0001: "DISC_UNIQUE_BRANCH", 0x0002: "DISC_MUTE", 0x0003: "DISC_UN_MUTE",
@@ -1416,6 +1503,7 @@ class Engine:
             p = to_int(p)
             if 1 <= p <= 65535:
                 entries.append(("UDP %d" % p, [p], [], "your watch list"))
+        covered = {}
         for name, ports, groups, note in entries:
             self._det_entry(name, note)["note"] = note
             for port in ports:
@@ -1424,7 +1512,14 @@ class Engine:
                 if port < 1024 and not IS_WIN and hasattr(os, "geteuid") and os.geteuid() != 0:
                     self.det[name]["note"] = "needs administrator rights on this system"
                     continue
+                if port in covered:
+                    self.det[name]["note"] = "already covered by %s" % covered[port]
+                    continue
+                covered[port] = name
                 listen("det", name, port, groups)
+        if not any(meta == "mDNS" for _, meta, _ in (k.data for k in self.sel.get_map().values())):
+            for v in VENDOR_NAMES:                         # say so, or "not detected" would mislead
+                self.det[v]["note"] += "; mDNS cannot be read here, so AMX only"
         if problems:
             self.errors["listen"] = "Could not listen for: " + "; ".join(problems[:6])
         else:
@@ -1620,7 +1715,18 @@ class Engine:
                 self._log_packet("UDP %d" % port, addr, port, len(d), "")
                 return
             info = d.split(b"\0")[0][:60].decode("latin-1", "replace")
+        elif name in SIGNATURES:
+            info = SIGNATURES[name](d, port)
+            if info is None:
+                self._log_packet("UDP %d" % port, addr, port, len(d), "not " + name)
+                return
+            if name == "AMX beacon":
+                self._vendor_hits(info.encode("latin-1", "replace"), ip, len(d))
         elif name == "mDNS":
+            if len(d) > 12 and d[2] & 0x80:              # answers only: a query just names what it looks for
+                found = self._vendor_hits(d, ip, len(d))
+                if found:
+                    info = found + " announcement"
             if b"_ndi" in d:
                 self._det_entry("NDI", "seen in mDNS announcements")
                 self._hit("NDI", ip, len(d))
@@ -1630,6 +1736,12 @@ class Engine:
                 info = "Dante announcement"
         self._hit(name, ip, len(d))
         self._log_packet(name, addr, port, len(d), info)
+
+    def _vendor_hits(self, d, ip, n):
+        found = [v for v, rx in VENDOR_NAMES.items() if rx.search(d)]
+        for v in found:
+            self._hit(v, ip, n)
+        return ", ".join(found)
 
     def on_usb_dmx(self, levels):
         st = self._stream("dmx", 0)
@@ -3331,7 +3443,7 @@ async tick(){
 }};
 T['eth/protocols']={every:1000,
 build(root){root.innerHTML=`<div class="scroll"><table><thead><tr><th>Protocol</th><th>State</th><th class="num">Packets/s</th><th class="num">kbit/s</th><th class="num">Packets</th><th>Coming from</th><th>How it is recognized</th></tr></thead><tbody id="pdRows"></tbody></table></div>
-  <p class="dim" style="margin-top:12px">This listens on each protocol's usual port and multicast group. It sees broadcast traffic, multicast it has joined and anything sent to this computer. It cannot see traffic between two other devices on a switch; that needs a mirrored switch port and a packet capture tool. OSC has no fixed port, and its usual ports often belong to programs on this computer, so add the OSC port you care about under Extra UDP ports to watch in Settings.</p>`;},
+  <p class="dim" style="margin-top:12px">This listens on each protocol's usual port and multicast group. It sees broadcast traffic, multicast it has joined and anything sent to this computer. It cannot see traffic between two other devices on a switch; that needs a mirrored switch port and a packet capture tool. Much video and laser control is such traffic: Barco and Christie projector commands, Barco Event Master, LED processor web control and laser data sent straight to an FB4 will not show here, so "not detected" does not mean the device is absent. OSC has no fixed port, and its usual ports often belong to programs on this computer, so add the OSC port you care about under Extra UDP ports to watch in Settings.</p>`;},
 async tick(){const r=await api('detector');const el=$('#pdRows');if(!el)return;
   el.innerHTML=r.protocols.map(p=>`<tr><td style="font-size:17px">${esc(p.name)}</td><td><span class="dot ${p.state==='active'?'live':p.state==='seen'?'was':''}"></span>${p.state==='active'?'active':p.state==='seen'?'was active, last '+age(p.age):'not detected'}</td>
     <td class="num">${p.state==='active'?p.pps:''}</td><td class="num">${p.state==='active'?p.kbps:''}</td><td class="num">${p.packets?p.packets.toLocaleString():''}</td>
