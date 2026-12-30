@@ -543,7 +543,7 @@ class Engine:
         self.settings["iface_ip"] = chosen["ip"]
 
     @staticmethod
-    def _udp(port, reuse=True):
+    def _udp(port, reuse=True, addr=""):
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         if reuse:
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -557,7 +557,7 @@ class Engine:
             s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
         except OSError:
             pass
-        s.bind(("", port))
+        s.bind((addr, port))
         s.setblocking(False)
         return s
 
@@ -587,7 +587,10 @@ class Engine:
             self.errors["sacn_tx"] = "sACN output set-up problem: %s" % e
 
     def _mc_socket(self, port):
-        s = self._udp(port)
+        # The system's own mDNS service normally holds 5353, and mDNS is made to be shared: every
+        # socket gets a copy of multicast.  Bound to the group, this one cannot take unicast from it.
+        # (Windows cannot bind to a group.)
+        s = self._udp(port, addr=MDNS_GROUP if port == MDNS_PORT and not IS_WIN else "")
         if not IS_WIN and not IS_MAC:
             try:
                 s.setsockopt(socket.IPPROTO_IP, 49, 0)       # IP_MULTICAST_ALL off: only joined groups
@@ -615,7 +618,7 @@ class Engine:
         problems = []
 
         def listen(kind, meta, port, groups):
-            if kind == "det" and not port_free(port):
+            if kind == "det" and port != MDNS_PORT and not port_free(port):
                 self.det[meta]["note"] = ("port %d is in use by another program on this computer, "
                                           "so it is left alone" % port)
                 return
@@ -661,6 +664,7 @@ class Engine:
             p = to_int(p)
             if 1 <= p <= 65535:
                 entries.append(("UDP %d" % p, [p], [], "your watch list"))
+        covered = {}
         for name, ports, groups, note in entries:
             self._det_entry(name, note)["note"] = note
             for port in ports:
@@ -669,7 +673,16 @@ class Engine:
                 if port < 1024 and not IS_WIN and hasattr(os, "geteuid") and os.geteuid() != 0:
                     self.det[name]["note"] = "needs administrator rights on this system"
                     continue
+                if port in covered:
+                    self.det[name]["note"] = "already covered by %s" % covered[port]
+                    continue
+                covered[port] = name
                 listen("det", name, port, groups)
+        if not any(meta == "mDNS" for _, meta, _ in (k.data for k in self.sel.get_map().values())):
+            for v in VENDOR_NAMES:                         # say so, or "not detected" would mislead
+                self.det[v]["note"] += "; mDNS cannot be read here, so AMX only"
+            for v in ["NDI"] + list(MDNS_SERVICES):
+                self.det[v]["note"] = "cannot be seen: mDNS cannot be read on this computer"
         if problems:
             self.errors["listen"] = "Could not listen for: " + "; ".join(problems[:6])
         else:
@@ -865,9 +878,25 @@ class Engine:
                 self._log_packet("UDP %d" % port, addr, port, len(d), "")
                 return
             info = d.split(b"\0")[0][:60].decode("latin-1", "replace")
+        elif name in SIGNATURES:
+            info = SIGNATURES[name](d, port)
+            if info is None:
+                self._log_packet("UDP %d" % port, addr, port, len(d), "not " + name)
+                return
+            if name == "AMX beacon":
+                self._vendor_hits(info.encode("latin-1", "replace"), ip, len(d))
         elif name == "mDNS":
+            if len(d) > 12 and d[2] & 0x80:              # answers only: a query just names what it looks for
+                found = self._vendor_hits(d, ip, len(d))
+                if found:
+                    info = found + " announcement"
+                low = d.lower()
+                for svc, types in MDNS_SERVICES.items():
+                    kind = next((k for t, k in types if t in low), None)
+                    if kind:
+                        self._hit(svc, ip, len(d))
+                        info = "%s %s announcement" % (svc, kind)
             if b"_ndi" in d:
-                self._det_entry("NDI", "seen in mDNS announcements")
                 self._hit("NDI", ip, len(d))
                 info = "NDI announcement"
             if b"_netaudio" in d:
@@ -875,6 +904,12 @@ class Engine:
                 info = "Dante announcement"
         self._hit(name, ip, len(d))
         self._log_packet(name, addr, port, len(d), info)
+
+    def _vendor_hits(self, d, ip, n):
+        found = [v for v, rx in VENDOR_NAMES.items() if rx.search(d)]
+        for v in found:
+            self._hit(v, ip, n)
+        return ", ".join(found)
 
     def on_usb_dmx(self, levels):
         st = self._stream("dmx", 0)

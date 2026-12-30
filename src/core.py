@@ -67,6 +67,7 @@ OP_NAMES = {OP_POLL: "ArtPoll", OP_POLLREPLY: "ArtPollReply", OP_DMX: "ArtDmx",
             OP_TODCTRL: "ArtTodControl", OP_RDM: "ArtRdm", OP_TIMECODE: "ArtTimeCode",
             0x6000: "ArtAddress", 0x7000: "ArtInput", 0xF800: "ArtIpProg",
             0xF900: "ArtIpProgReply", 0x9900: "ArtTrigger", 0x5100: "ArtNzs"}
+MDNS_PORT, MDNS_GROUP = 5353, "224.0.0.251"
 SACN_ID = b"ASC-E1.17\x00\x00\x00"
 SACN_DISCOVERY_UNIVERSE = 64214
 
@@ -89,9 +90,148 @@ DETECT = [
     ("KiNET", [6038], [], "matched by port only"),
     ("Dante", [8700, 8702, 8708], ["224.0.0.230", "224.0.0.231", "224.0.0.232", "224.0.0.233"],
      "control and monitoring traffic"),
+    # Video, projection and LED.  Names with no port are recognized inside another entry's packets.
+    ("Barco", [], [], "a device whose mDNS or AMX announcement says Barco"),
+    ("Christie", [], [], "a device whose mDNS or AMX announcement says Christie"),
+    ("Christie Spyder", [11116, 11118], ["239.192.25.25"],
+     "commands by their header, status events by port only"),
+    ("PJLink", [4352], [], "projector search and status notices, any brand"),
+    ("Epson ESC/VP.net", [3629], [], "projector search; the sender can be the control computer"),
+    ("Sony projector", [53862], [], "SDAP announcement about every 30 s, if switched on in the projector"),
+    ("NovaStar LED", [3800], [], "controller search; the sender is usually the control computer"),
+    ("WATCHOUT 7", [3011, 3012], ["239.2.2.2"], "node discovery, matched by port only"),
+    ("PIXERA", [28018, 21565, 30242], ["224.0.2.20", "224.0.2.21", "224.0.0.242"],
+     "client, multi-user and Hub discovery, matched by port only"),
+    ("Blackmagic", [], [], "ATEM, HyperDeck, Videohub and other Blackmagic gear, by its mDNS announcement"),
+    ("NDI", [], [], "seen in mDNS announcements"),
+    ("OMT", [], [], "Open Media Transport sources, by their mDNS announcement"),
+    ("NMOS", [], [], "ST 2110 and other IP media gear, by its mDNS announcement"),
+    ("SAP stream list", [9875], ["224.2.127.254", "239.255.255.255"],
+     "announcements naming multicast video or audio streams"),
+    ("Sony PTZ camera setup", [52380], [], "search and replies of Sony's camera IP setting tool"),
+    ("ONVIF camera", [3702], ["239.255.255.250"], "camera announcements, and software searching for cameras"),
+    ("Q-SYS", [2467, 2468, 2469, 2470], ["224.0.23.175"],
+     "discovery by Q-SYS video, audio and control gear, matched by port only"),
+    ("AMX beacon", [9131], ["239.255.250.250"], "projectors and other AV gear announcing make and model"),
+    # Laser
+    ("Pangolin BEYOND", [16062], [], "remote commands on the usual port, matched by port only"),
+    ("Pangolin FB4 (unconfirmed)", [9022], [],
+     "port from one user report, not from Pangolin; matched by port only"),
+    ("IDN laser (ILDA)", [7255], [], "ILDA Digital Network"),
+    ("Ether Dream laser", [7654], [], "status broadcast, matched by port and packet length"),
     ("PTP clock", [319, 320], ["224.0.1.129"], "Dante / AES67 / ST 2110 clocking"),
     ("mDNS", [5353], ["224.0.0.251"], "NDI, Dante and others announce here"),
 ]
+
+# Brands recognized by name inside mDNS answers and AMX beacons.
+VENDOR_NAMES = {                       # "barcode" and "Christie's laptop" are not the brands
+    "Barco": re.compile(rb"(?<![a-z])barco(?!de)", re.I),
+    "Christie": re.compile(rb"(?<![a-z])christie(?!'?s)", re.I),
+}
+# Service types looked for in mDNS answers, written as they appear in the packet (lower case).
+MDNS_SERVICES = {
+    "Blackmagic": [(b"_switcher_ctrl", "ATEM"), (b"_videohub", "Videohub"),       # an ATEM also lists
+                   (b"_hyperdeck_ctrl", "HyperDeck"), (b"_blackmagic", "device")],  # _hyperdeck_ctrl
+    "OMT": [(b"\x04_omt\x04_tcp", "source")],
+    "NMOS": [(b"_nmos-node", "node"), (b"_nmos-regist", "registry"), (b"_nmos-query", "query service")],
+}
+PJLINK_NOTICES = {b"SRCH": "search for projectors", b"ACKN": "projector answering a search",
+                  b"LKUP": "projector connected", b"ERST": "error status", b"POWR": "power status",
+                  b"INPT": "input changed"}
+IDN_COMMANDS = {0x08: "ping request", 0x09: "ping response", 0x0C: "client group request",
+                0x0D: "client group response", 0x10: "scan request", 0x11: "scan response",
+                0x12: "service map request", 0x13: "service map response",
+                0x20: "service parameters request", 0x21: "service parameters response",
+                0x22: "unit parameters request", 0x23: "unit parameters response",
+                0x28: "link parameters request", 0x29: "link parameters response",
+                0x40: "laser data", 0x41: "laser data, acknowledge asked", 0x44: "close",
+                0x45: "close, acknowledge asked", 0x46: "abort", 0x47: "acknowledge"}
+
+
+def _text(b):
+    return "".join(c if c.isprintable() else " " for c in b.decode("latin-1")).strip()
+
+
+def _sig_spyder(d, port):
+    if port == 11118:
+        return "status event"
+    return "command " + _text(d[10:50]) if d[:10] == b"spyder\0\0\0\0" else None
+
+
+def _sig_pjlink(d, port):
+    return PJLINK_NOTICES.get(d[2:6]) if d[:2] == b"%2" else None
+
+
+def _sig_epson(d, port):
+    if len(d) < 16 or d[:10] != b"ESC/VP.net":
+        return None
+    return {1: "HELLO (search)", 2: "PASSWORD", 3: "CONNECT"}.get(d[11], "type %d" % d[11])
+
+
+def _sig_sony(d, port):
+    # "DA", version 1, category 0x0A (projector), community (4), product name (12), serial (4), ...
+    return _text(d[8:20].split(b"\0")[0]) if len(d) >= 24 and d[:4] == b"DA\x01\x0a" else None
+
+
+def _sig_novastar(d, port):
+    return {b"rqProMI:": "search for controllers", b"rpProMI:": "controller answering"}.get(d[:8])
+
+
+def _sig_amx(d, port):
+    if d[:4] != b"AMXB":
+        return None
+    f = {k.lower(): v for k, v in re.findall(rb"<-?([\w-]+)=([^>]*)>", d)}
+    return _text(b" ".join(f[k] for k in (b"make", b"model") if k in f))[:60]
+
+
+def _sig_idn(d, port):
+    return IDN_COMMANDS.get(d[0]) if len(d) >= 4 else None
+
+
+def _sig_etherdream(d, port):
+    return "DAC status" if len(d) == 36 else None
+
+
+def _sig_sap(d, port):
+    if len(d) < 8 or d[0] >> 5 != 1:
+        return None
+    if d[0] & 0x03:
+        return "encrypted or compressed announcement"
+    sdp = d[(20 if d[0] & 0x10 else 8) + 4 * d[1]:]
+    i = sdp.find(b"v=0")
+    if i < 0:                                               # a deletion may carry only the "o=" line
+        return "stream removed" if d[0] & 0x04 else None
+    name = re.search(rb"^s=([^\r\n]*)", sdp[i:], re.M)
+    kinds = sorted({k.decode() for k in re.findall(rb"^m=(\w+)", sdp[i:], re.M)})
+    what = "stream removed" if d[0] & 0x04 else "/".join(kinds) or "stream"
+    return (what + ": " + _text(name.group(1) if name else b""))[:80]
+
+
+def _sig_sonyptz(d, port):
+    if d[:1] != b"\x02":
+        return None
+    return {b"ENQ": "search for cameras", b"MAC": "camera details or new settings",
+            b"ACK": "settings accepted", b"NAK": "settings refused"}.get(d[1:4])
+
+
+def _sig_onvif(d, port):
+    if b"onvif.org" not in d and b"NetworkVideoTransmitter" not in d:
+        return None
+    for tag, what in ((b"ProbeMatches", "camera answering"), (b"Hello", "camera joined"),
+                      (b"Bye", "camera left"), (b"Probe", "search for cameras")):
+        if re.search(rb"<(\w+:)?" + tag + rb"[\s>]", d):
+            return what
+    return "discovery"
+
+
+# Where a protocol has a recognizable packet, the port alone is not enough: each function
+# returns a short description, or None when the packet is something else on the same port.
+SIGNATURES = {
+    "Christie Spyder": _sig_spyder, "PJLink": _sig_pjlink, "Epson ESC/VP.net": _sig_epson,
+    "Sony projector": _sig_sony, "NovaStar LED": _sig_novastar, "AMX beacon": _sig_amx,
+    "SAP stream list": _sig_sap, "Sony PTZ camera setup": _sig_sonyptz, "ONVIF camera": _sig_onvif,
+    "IDN laser (ILDA)": _sig_idn, "Ether Dream laser": _sig_etherdream,
+}
 
 RDM_PIDS = {
     0x0001: "DISC_UNIQUE_BRANCH", 0x0002: "DISC_MUTE", 0x0003: "DISC_UN_MUTE",
