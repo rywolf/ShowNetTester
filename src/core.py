@@ -67,6 +67,7 @@ OP_NAMES = {OP_POLL: "ArtPoll", OP_POLLREPLY: "ArtPollReply", OP_DMX: "ArtDmx",
             OP_TODCTRL: "ArtTodControl", OP_RDM: "ArtRdm", OP_TIMECODE: "ArtTimeCode",
             0x6000: "ArtAddress", 0x7000: "ArtInput", 0xF800: "ArtIpProg",
             0xF900: "ArtIpProgReply", 0x9900: "ArtTrigger", 0x5100: "ArtNzs"}
+MDNS_PORT, MDNS_GROUP = 5353, "224.0.0.251"
 SACN_ID = b"ASC-E1.17\x00\x00\x00"
 SACN_DISCOVERY_UNIVERSE = 64214
 
@@ -99,6 +100,18 @@ DETECT = [
     ("Sony projector", [53862], [], "SDAP announcement about every 30 s, if switched on in the projector"),
     ("NovaStar LED", [3800], [], "controller search; the sender is usually the control computer"),
     ("WATCHOUT 7", [3011, 3012], ["239.2.2.2"], "node discovery, matched by port only"),
+    ("PIXERA", [28018, 21565, 30242], ["224.0.2.20", "224.0.2.21", "224.0.0.242"],
+     "client, multi-user and Hub discovery, matched by port only"),
+    ("Blackmagic", [], [], "ATEM, HyperDeck, Videohub and other Blackmagic gear, by its mDNS announcement"),
+    ("NDI", [], [], "seen in mDNS announcements"),
+    ("OMT", [], [], "Open Media Transport sources, by their mDNS announcement"),
+    ("NMOS", [], [], "ST 2110 and other IP media gear, by its mDNS announcement"),
+    ("SAP stream list", [9875], ["224.2.127.254", "239.255.255.255"],
+     "announcements naming multicast video or audio streams"),
+    ("Sony PTZ camera setup", [52380], [], "search and replies of Sony's camera IP setting tool"),
+    ("ONVIF camera", [3702], ["239.255.255.250"], "camera announcements, and software searching for cameras"),
+    ("Q-SYS", [2467, 2468, 2469, 2470], ["224.0.23.175"],
+     "discovery by Q-SYS video, audio and control gear, matched by port only"),
     ("AMX beacon", [9131], ["239.255.250.250"], "projectors and other AV gear announcing make and model"),
     # Laser
     ("Pangolin BEYOND", [16062], [], "remote commands on the usual port, matched by port only"),
@@ -114,6 +127,13 @@ DETECT = [
 VENDOR_NAMES = {                       # "barcode" and "Christie's laptop" are not the brands
     "Barco": re.compile(rb"(?<![a-z])barco(?!de)", re.I),
     "Christie": re.compile(rb"(?<![a-z])christie(?!'?s)", re.I),
+}
+# Service types looked for in mDNS answers, written as they appear in the packet (lower case).
+MDNS_SERVICES = {
+    "Blackmagic": [(b"_switcher_ctrl", "ATEM"), (b"_videohub", "Videohub"),       # an ATEM also lists
+                   (b"_hyperdeck_ctrl", "HyperDeck"), (b"_blackmagic", "device")],  # _hyperdeck_ctrl
+    "OMT": [(b"\x04_omt\x04_tcp", "source")],
+    "NMOS": [(b"_nmos-node", "node"), (b"_nmos-regist", "registry"), (b"_nmos-query", "query service")],
 }
 PJLINK_NOTICES = {b"SRCH": "search for projectors", b"ACKN": "projector answering a search",
                   b"LKUP": "projector connected", b"ERST": "error status", b"POWR": "power status",
@@ -172,11 +192,44 @@ def _sig_etherdream(d, port):
     return "DAC status" if len(d) == 36 else None
 
 
+def _sig_sap(d, port):
+    if len(d) < 8 or d[0] >> 5 != 1:
+        return None
+    if d[0] & 0x03:
+        return "encrypted or compressed announcement"
+    sdp = d[(20 if d[0] & 0x10 else 8) + 4 * d[1]:]
+    i = sdp.find(b"v=0")
+    if i < 0:                                               # a deletion may carry only the "o=" line
+        return "stream removed" if d[0] & 0x04 else None
+    name = re.search(rb"^s=([^\r\n]*)", sdp[i:], re.M)
+    kinds = sorted({k.decode() for k in re.findall(rb"^m=(\w+)", sdp[i:], re.M)})
+    what = "stream removed" if d[0] & 0x04 else "/".join(kinds) or "stream"
+    return (what + ": " + _text(name.group(1) if name else b""))[:80]
+
+
+def _sig_sonyptz(d, port):
+    if d[:1] != b"\x02":
+        return None
+    return {b"ENQ": "search for cameras", b"MAC": "camera details or new settings",
+            b"ACK": "settings accepted", b"NAK": "settings refused"}.get(d[1:4])
+
+
+def _sig_onvif(d, port):
+    if b"onvif.org" not in d and b"NetworkVideoTransmitter" not in d:
+        return None
+    for tag, what in ((b"ProbeMatches", "camera answering"), (b"Hello", "camera joined"),
+                      (b"Bye", "camera left"), (b"Probe", "search for cameras")):
+        if re.search(rb"<(\w+:)?" + tag + rb"[\s>]", d):
+            return what
+    return "discovery"
+
+
 # Where a protocol has a recognizable packet, the port alone is not enough: each function
 # returns a short description, or None when the packet is something else on the same port.
 SIGNATURES = {
     "Christie Spyder": _sig_spyder, "PJLink": _sig_pjlink, "Epson ESC/VP.net": _sig_epson,
     "Sony projector": _sig_sony, "NovaStar LED": _sig_novastar, "AMX beacon": _sig_amx,
+    "SAP stream list": _sig_sap, "Sony PTZ camera setup": _sig_sonyptz, "ONVIF camera": _sig_onvif,
     "IDN laser (ILDA)": _sig_idn, "Ether Dream laser": _sig_etherdream,
 }
 
